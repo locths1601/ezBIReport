@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/query-result.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dataType": {
+            "type": "string",
+            "enum": [
+              "string",
+              "decimal",
+              "integer",
+              "date"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "dataType"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "maxItems": 500
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "columns",
+    "rows",
+    "hasMore"
+  ],
+  "additionalProperties": false
+}

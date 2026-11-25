@@ -1,0 +1,10 @@
+IF @@TRANCOUNT=0 THROW 51003,'Use the explicit transactional metadata migration runner.',1;
+IF EXISTS(SELECT 1 FROM drp.DataSourceAdminAudit WITH(TABLOCKX,HOLDLOCK)) THROW 51004,'Rollback requires empty metadata tables.',1;
+REVOKE SELECT ON OBJECT::drp.DataSourceAdminAudit FROM drp_runtime;
+REVOKE INSERT ON OBJECT::drp.DataSourceAdminAudit FROM drp_dataset_author;
+REVOKE UPDATE(IsEnabled) ON OBJECT::drp.TenantDataSources FROM drp_dataset_author;
+REVOKE INSERT ON OBJECT::drp.TenantDataSources FROM drp_dataset_author;
+DROP TRIGGER drp.TR_DataSourceAdminAudit_Immutable;
+DROP TABLE drp.DataSourceAdminAudit;
+ALTER TABLE drp.DatasetAuthorPermissions DROP CONSTRAINT DF_DatasetAuthorPermissions_CanManageSources;
+ALTER TABLE drp.DatasetAuthorPermissions DROP COLUMN CanManageSources;

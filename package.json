@@ -1,0 +1,37 @@
+{
+  "name": "dynamic-reporting-platform",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev:studio": "npm run dev --workspace=@drp/studio",
+    "dev:host": "npm run dev --workspace=@drp/host-demo",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspace=@drp/contracts && npm run build --workspace=@drp/client && npm run build --workspace=@drp/react-sdk && npm run build --workspace=@drp/studio && npm run build --workspace=@drp/host-demo",
+    "test": "vitest run",
+    "test:contracts": "python -m unittest discover -s tests/contracts -v",
+    "test:backend": "dotnet run --project backend/Reporting.SmokeTests",
+    "test:auth": "dotnet run --project backend/Reporting.AuthTests",
+    "test:sql": "dotnet run --project backend/Reporting.SqlTests",
+    "test:e2e": "playwright test",
+    "verify": "node scripts/verify.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@testing-library/react": "16.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^5.1.0"
+  }
+}

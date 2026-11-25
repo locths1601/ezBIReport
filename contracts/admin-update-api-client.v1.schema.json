@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-update-api-client.v1.schema.json",
+  "description": "ADR-026 phase 2: replace an API client's name, state, scopes, expiry and grants. Disabling stops its tokens at once.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "datasets:read",
+          "query",
+          "artifacts:read",
+          "artifacts:execute",
+          "export"
+        ]
+      }
+    },
+    "expiresAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "datasets": {
+      "$ref": "admin-user.v1.schema.json#/properties/datasets"
+    },
+    "artifacts": {
+      "$ref": "admin-user.v1.schema.json#/properties/artifacts"
+    }
+  },
+  "required": [
+    "name",
+    "enabled",
+    "scopes",
+    "datasets",
+    "artifacts"
+  ]
+}

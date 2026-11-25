@@ -1,0 +1,22 @@
+node_modules/
+dist/
+bin/
+obj/
+.venv/
+__pycache__/
+.pytest_cache/
+.local/
+coverage/
+TestResults/
+*.user
+*.log
+.env
+.env.*
+!.env.example
+artifacts/
+
+# ADR-022: server-local SQL Server connections (contain credentials)
+connections.json
+
+# Reference clone of Apache Superset (own Git history), used only for docs/GAP_ANALYSIS.md
+upstream/

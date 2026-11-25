@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/Reporting.Api/Reporting.Api.csproj" />
+    <Project Path="backend/Reporting.Contracts/Reporting.Contracts.csproj" />
+    <Project Path="backend/Reporting.Core/Reporting.Core.csproj" />
+    <Project Path="backend/Reporting.Infrastructure/Reporting.Infrastructure.csproj" />
+    <Project Path="backend/Reporting.SmokeTests/Reporting.SmokeTests.csproj" />
+    <Project Path="backend/Reporting.AuthTests/Reporting.AuthTests.csproj" />
+    <Project Path="backend/Reporting.Migrations/Reporting.Migrations.csproj" />
+    <Project Path="backend/Reporting.SqlTests/Reporting.SqlTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/contracts/Reporting.ContractTests/Reporting.ContractTests.csproj" />
+  </Folder>
+</Solution>

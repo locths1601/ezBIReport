@@ -1,0 +1,7 @@
+{
+  "name": "HR portal",
+  "scopes": [
+    "datasets:read",
+    "query"
+  ]
+}

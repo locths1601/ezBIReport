@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-save-draft.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "expectedRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "draft": {
+      "$ref": "admin-draft-write.v1.schema.json"
+    }
+  },
+  "required": [
+    "expectedRevision",
+    "draft"
+  ],
+  "additionalProperties": false
+}

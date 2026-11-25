@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-created-user.v1.schema.json",
+  "description": "ADR-026: the created user and their temporary password, shown once.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "user": {
+      "$ref": "admin-user.v1.schema.json"
+    },
+    "temporaryPassword": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "user",
+    "temporaryPassword"
+  ]
+}

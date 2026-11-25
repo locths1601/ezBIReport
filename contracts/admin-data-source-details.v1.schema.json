@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-data-source-details.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "source": {
+      "$ref": "admin-data-source-summary.v1.schema.json"
+    },
+    "views": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "schemaName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "objectName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "objectType": {
+            "type": "string",
+            "enum": [
+              "view",
+              "table",
+              "procedure"
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "view",
+              "excelSnapshot"
+            ]
+          },
+          "datasets": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "datasetId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,199}$"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "Draft",
+                    "Validated",
+                    "Published"
+                  ]
+                },
+                "publishedVersion": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "draftId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                }
+              },
+              "required": [
+                "datasetId",
+                "name",
+                "status",
+                "publishedVersion",
+                "draftId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "schemaName",
+          "objectName",
+          "objectType",
+          "origin",
+          "datasets"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "source",
+    "views"
+  ],
+  "additionalProperties": false
+}

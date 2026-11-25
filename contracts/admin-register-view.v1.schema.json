@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-register-view.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "objectName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "objectType": {
+      "type": "string",
+      "enum": [
+        "view",
+        "table",
+        "procedure"
+      ]
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^@[A-Za-z_][A-Za-z0-9_]{0,126}$"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaName",
+    "objectName",
+    "name"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-register-data-source.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "alias": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    },
+    "secretReference": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^env:DRP_SOURCE_[A-Z0-9_]{1,180}$"
+    },
+    "importSecretReference": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200,
+      "pattern": "^env:DRP_IMPORT_[A-Z0-9_]{1,180}$"
+    }
+  },
+  "required": [
+    "alias",
+    "secretReference"
+  ],
+  "additionalProperties": false
+}

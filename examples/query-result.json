@@ -1,0 +1,21 @@
+{
+  "columns": [
+    {
+      "id": "region",
+      "label": "Region",
+      "dataType": "string"
+    },
+    {
+      "id": "totalRevenue",
+      "label": "Total revenue",
+      "dataType": "decimal"
+    }
+  ],
+  "rows": [
+    {
+      "region": "North",
+      "totalRevenue": 125.5
+    }
+  ],
+  "hasMore": false
+}

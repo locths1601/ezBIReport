@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-created-api-client.v1.schema.json",
+  "description": "ADR-026 phase 2: the created client and its secret, shown once.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "client": {
+      "$ref": "admin-api-client.v1.schema.json"
+    },
+    "clientSecret": {
+      "type": "string",
+      "pattern": "^drps_[A-Za-z0-9_-]{43}$"
+    }
+  },
+  "required": [
+    "client",
+    "clientSecret"
+  ]
+}

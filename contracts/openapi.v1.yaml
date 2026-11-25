@@ -1,0 +1,3987 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "DRP API",
+    "version": "0.1.0",
+    "description": "Initial greenfield v1. Server-authorized tenant context; no tenant input in customer contracts. Sign in as a person (DRP account or a trusted identity provider) and send `Authorization: Bearer <token>`, or, for other systems, get a token with OAuth 2.0 client credentials at POST /v1/auth/token. API clients are limited per client (default 120 requests per minute, 429 with Retry-After)."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5050"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "clientCredentials": []
+    }
+  ],
+  "paths": {
+    "/v1/datasets": {
+      "get": {
+        "operationId": "listDatasets",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "dataset.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "datasets:read"
+            ]
+          }
+        ],
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/datasets/{id}": {
+      "get": {
+        "operationId": "getDataset",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "dataset.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "datasets:read"
+            ]
+          }
+        ],
+        "tags": [
+          "data"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/query": {
+      "post": {
+        "operationId": "executeQuery",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "query-result.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "query.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "query"
+            ]
+          }
+        ],
+        "tags": [
+          "data"
+        ]
+      }
+    },
+    "/v1/artifacts": {
+      "get": {
+        "operationId": "listArtifacts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "artifact-response.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "artifacts:read"
+            ]
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "operationId": "createArtifact",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "artifact-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "create-artifact.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/artifacts/{id}": {
+      "get": {
+        "operationId": "getArtifact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "artifact-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "artifacts:read"
+            ]
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "operationId": "saveArtifact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "artifact-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "save-artifact.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/artifacts/{id}/publish": {
+      "post": {
+        "operationId": "publishArtifact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "artifact-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "publish-artifact.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/artifacts/{id}/published": {
+      "get": {
+        "operationId": "getPublishedArtifact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "artifact-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "artifacts:read"
+            ]
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/artifacts/{id}/export": {
+      "post": {
+        "operationId": "exportArtifact",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "export-artifact.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generated report file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Publication or permission conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`export_snapshot_too_large`, `export_row_limit_exceeded` or `export_result_too_large`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Report cannot be exported completely or safely",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Export capacity exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Export renderer unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "export"
+            ]
+          }
+        ],
+        "tags": [
+          "reports"
+        ],
+        "description": "Exports a published report (PDF pages or XLSX) or dashboard (ADR-025). Dashboard XLSX: one sheet per visual of `pageId` (or of every page), run with the viewer's `parameters` and cross-filter `filters`. Dashboard PDF: built from `snapshot`, JPEG pictures of the page taken by the browser; the server checks them and adds its own header and footer. The request body may be up to 12 MB on this route only."
+      }
+    },
+    "/v1/artifacts/{id}/query": {
+      "post": {
+        "operationId": "executeArtifact",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "query-result.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "API client rate limit reached; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "execute-artifact.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "clientCredentials": [
+              "artifacts:execute"
+            ]
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/admin/views": {
+      "get": {
+        "operationId": "listApprovedViews",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-approved-view-summary.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/views/{id}": {
+      "get": {
+        "operationId": "discoverApprovedView",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-approved-view-details.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/excel-imports/preview": {
+      "post": {
+        "operationId": "previewExcelImport",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "admin-excel-import-form.v1.schema.json"
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workbook sheet list, schema inference and capped sample rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-excel-import-preview.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsafe workbook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Configured upload or processing limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or approved source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/excel-imports/import": {
+      "post": {
+        "operationId": "importExcelSnapshot",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "admin-excel-import-confirm.v1.schema.json"
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tenant snapshot materialized and immutable lineage registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-excel-import-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unsafe, or incompatible workbook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workbook changed after preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Configured upload or processing limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Import writer or approved tenant target is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/sources": {
+      "get": {
+        "operationId": "listDataSources",
+        "responses": {
+          "200": {
+            "description": "Sources of the caller's tenant. No secret values or connection strings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-data-source-summary.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "operationId": "registerDataSource",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-register-data-source.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Alias registered; server and database were read from the referenced server-side connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-summary.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid alias or reference, or the referenced connection is unsafe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Alias, reference or target already registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/sources/{alias}": {
+      "get": {
+        "operationId": "getDataSource",
+        "responses": {
+          "200": {
+            "description": "Source with its approved views and their datasets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-details.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "put": {
+        "operationId": "updateDataSource",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-update-data-source.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Source enabled or disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-summary.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/test": {
+      "post": {
+        "operationId": "testDataSource",
+        "responses": {
+          "200": {
+            "description": "Sanitized connection check result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-test.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/view-candidates": {
+      "get": {
+        "operationId": "listViewCandidates",
+        "responses": {
+          "200": {
+            "description": "Schema-bound, non-system views (names and column counts only).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-view-candidate.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/views": {
+      "post": {
+        "operationId": "registerApprovedView",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-register-view.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "View approved for dataset authoring.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-approved-view-summary.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "View is not schema-bound or has unsupported columns.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "View already approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/source-secrets": {
+      "get": {
+        "operationId": "listSourceSecretReferences",
+        "responses": {
+          "200": {
+            "description": "Secret references the operator assigned to this tenant. Names only, never values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-source-secret-reference.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/datasets": {
+      "get": {
+        "operationId": "listDatasetDrafts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-draft-response.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "operationId": "createDatasetDraft",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-draft-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-create-draft.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/datasets/{id}": {
+      "get": {
+        "operationId": "getDatasetDraft",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-draft-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "put": {
+        "operationId": "saveDatasetDraft",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-draft-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-save-draft.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/datasets/{id}/validate": {
+      "post": {
+        "operationId": "validateDatasetDraft",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-draft-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-validate-draft.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/datasets/{id}/publish": {
+      "post": {
+        "operationId": "publishDatasetDraft",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-draft-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or source-schema conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata or source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-publish-draft.v1.schema.json"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "operationId": "getJwks",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Public signing keys for DRP-issued access tokens (RS256). Never contains private key material.",
+        "responses": {
+          "200": {
+            "description": "JSON Web Key Set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keys"
+                  ],
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/openid-configuration": {
+      "get": {
+        "operationId": "getOpenIdConfiguration",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Discovery document so other systems can validate DRP access tokens (issuer and jwks_uri).",
+        "responses": {
+          "200": {
+            "description": "Discovery document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "issuer",
+                    "jwks_uri"
+                  ],
+                  "properties": {
+                    "issuer": {
+                      "type": "string"
+                    },
+                    "jwks_uri": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "signIn",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Signs in with a DRP account. Sets the refresh cookie. The refresh token travels only in the HttpOnly, SameSite=Strict `drp_refresh` cookie scoped to /v1/auth; it never appears in a body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "auth-login.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in; the session lists the workspaces the user may open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "auth-session.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in failed (wrong login name or password, locked or disabled account; the reason is not disclosed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-in requests from this address. Try again in a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity is not enabled or metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "operationId": "getSession",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "The current session from the refresh cookie, without rotating it.",
+        "responses": {
+          "200": {
+            "description": "Current session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "auth-session.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-in requests from this address. Try again in a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity is not enabled or metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/token": {
+      "post": {
+        "operationId": "issueAccessToken",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Two grants on one endpoint. Browser session: JSON body with the workspace, plus the refresh cookie; rotates the cookie and returns `auth-token`. Other systems: `application/x-www-form-urlencoded` with `grant_type=client_credentials`, the client ID and secret (HTTP Basic or `client_id`/`client_secret` in the body, not both) and an optional `scope` subset; returns `oauth-token`. Errors of the client credentials grant use the OAuth shape `oauth-error`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "auth-token-request.v1.schema.json"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "const": "client_credentials"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "pattern": "^drpc_[0-9a-f]{32}$"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "pattern": "^drps_[A-Za-z0-9_-]{43}$"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "Space-separated subset of the client's scopes; all of them when omitted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session token (JSON request) or OAuth token (form request).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "auth-token.v1.schema.json"
+                    },
+                    {
+                      "$ref": "oauth-token.v1.schema.json"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, unsupported_grant_type or invalid_scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "error.v1.schema.json"
+                    },
+                    {
+                      "$ref": "oauth-error.v1.schema.json"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session, or invalid_client (unknown, disabled or expired client, or wrong secret; the reason is not disclosed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "error.v1.schema.json"
+                    },
+                    {
+                      "$ref": "oauth-error.v1.schema.json"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required` or `workspace_unavailable`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-in requests from this address. Try again in a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity is not enabled or metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Neither JSON nor a form body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/password": {
+      "post": {
+        "operationId": "changePassword",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Changes the signed-in user's password, rotates the refresh cookie and ends the user's other sessions.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "auth-change-password.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed."
+          },
+          "400": {
+            "description": "Current password is wrong or the new password breaks the policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many sign-in requests from this address. Try again in a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity is not enabled or metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "signOut",
+        "security": [],
+        "tags": [
+          "identity"
+        ],
+        "description": "Revokes the refresh token family and clears the cookie. Succeeds without a session.",
+        "responses": {
+          "204": {
+            "description": "Signed out."
+          },
+          "429": {
+            "description": "Too many sign-in requests from this address. Try again in a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Identity is not enabled or metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users": {
+      "get": {
+        "operationId": "listUsers",
+        "tags": [
+          "administration"
+        ],
+        "responses": {
+          "200": {
+            "description": "DRP accounts that are members of the caller's workspace, with their access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-user.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createUser",
+        "tags": [
+          "administration"
+        ],
+        "description": "Creates a DRP account in the caller's workspace. The temporary password is returned once and must be changed at first sign-in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-create-user.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-created-user.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`login_name_taken`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/users/{id}": {
+      "put": {
+        "operationId": "updateUser",
+        "tags": [
+          "administration"
+        ],
+        "description": "Replaces the user's profile, workspace roles, author rights and dataset/report grants in the caller's workspace.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-update-user.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-user.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`cannot_lock_out_self`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/admin/users/{id}/reset-password": {
+      "post": {
+        "operationId": "resetUserPassword",
+        "tags": [
+          "administration"
+        ],
+        "description": "Issues a new temporary password (shown once), unlocks the account and ends its sessions.",
+        "responses": {
+          "200": {
+            "description": "Temporary password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-temporary-password.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/admin/users/{id}/unlock": {
+      "post": {
+        "operationId": "unlockUser",
+        "tags": [
+          "administration"
+        ],
+        "responses": {
+          "200": {
+            "description": "Unlocked user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-user.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/admin/access-catalog": {
+      "get": {
+        "operationId": "getAccessCatalog",
+        "tags": [
+          "administration"
+        ],
+        "description": "Datasets and reports in the caller's workspace that can be granted.",
+        "responses": {
+          "200": {
+            "description": "Grantable datasets and reports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-access-catalog.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/api-clients": {
+      "get": {
+        "operationId": "listApiClients",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "API clients of the caller's workspace, without secrets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-api-client.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage API clients.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApiClient",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Creates an API client in the caller's workspace. The secret is returned once. Grants are added with PUT.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-create-api-client.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Client created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-created-api-client.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage API clients.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`client_limit_reached` (50 per workspace).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/api-clients/{id}": {
+      "put": {
+        "operationId": "updateApiClient",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Replaces the client's name, state, scopes, expiry and dataset/report grants. Disabling stops its current tokens at once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-update-api-client.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated client.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-api-client.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage API clients.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Client is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^drpc_[0-9a-f]{32}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/api-clients/{id}/rotate-secret": {
+      "post": {
+        "operationId": "rotateApiClientSecret",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Issues a new secret, shown once. The old secret stops working; tokens already issued expire within 15 minutes.",
+        "responses": {
+          "200": {
+            "description": "New secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-api-client-secret.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage API clients.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Client is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^drpc_[0-9a-f]{32}$"
+          }
+        }
+      ]
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "clientCredentials": {
+        "type": "oauth2",
+        "description": "ADR-026 phase 2: API clients get a 15-minute token with OAuth 2.0 client credentials. Scopes narrow what the client's grants allow; authoring and administration routes are never open to clients (403 insufficient_scope).",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/v1/auth/token",
+            "scopes": {
+              "datasets:read": "Read the dataset catalog and dataset definitions.",
+              "query": "Run queries on datasets (POST /v1/query), including procedure parameters.",
+              "artifacts:read": "Read reports and dashboards.",
+              "artifacts:execute": "Run published reports and dashboards.",
+              "export": "Export published reports and dashboards to files."
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "data",
+      "description": "Datasets and queries. API clients: datasets:read, query."
+    },
+    {
+      "name": "reports",
+      "description": "Reports and dashboards. API clients: artifacts:read, artifacts:execute, export."
+    },
+    {
+      "name": "identity",
+      "description": "Sign-in, tokens (including OAuth 2.0 client credentials) and public signing keys."
+    },
+    {
+      "name": "administration",
+      "description": "Workspace administration. People only; never API clients."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-excel-import-response.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "snapshotVersion": { "type": "integer", "const": 1 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "schemaHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "rowCount": { "type": "integer", "minimum": 0 },
+    "sheetName": { "type": "string", "minLength": 1, "maxLength": 31 },
+    "importedAt": { "type": "string", "format": "date-time" },
+    "approvedView": {
+      "$ref": "admin-approved-view-details.v1.schema.json"
+    }
+  },
+  "required": ["snapshotId", "snapshotVersion", "sha256", "schemaHash", "rowCount", "sheetName", "importedAt", "approvedView"],
+  "additionalProperties": false
+}

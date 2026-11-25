@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-excel-import-preview.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sheets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 31
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "sheetName": {
+      "type": ["string", "null"],
+      "maxLength": 31
+    },
+    "headerRow": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "rowCount": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^c[1-9][0-9]*$", "maxLength": 12 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "dataType": { "type": "string", "enum": ["string", "decimal", "integer", "date"] },
+          "nullable": { "type": "boolean" }
+        },
+        "required": ["id", "label", "dataType", "nullable"],
+        "additionalProperties": false
+      },
+      "maxItems": 50
+    },
+    "sampleRows": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": { "type": "string", "maxLength": 120 },
+        "maxItems": 50
+      },
+      "maxItems": 10
+    }
+  },
+  "required": ["sha256", "sheets", "sheetName", "headerRow", "rowCount", "fields", "sampleRows"],
+  "additionalProperties": false
+}

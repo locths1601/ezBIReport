@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/oauth-error.v1.schema.json",
+  "description": "ADR-026 phase 2: OAuth 2.0 error response of the token endpoint (RFC 6749 section 5.2).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "enum": [
+        "invalid_request",
+        "invalid_client",
+        "unsupported_grant_type",
+        "invalid_scope"
+      ]
+    },
+    "error_description": {
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "error",
+    "error_description"
+  ]
+}

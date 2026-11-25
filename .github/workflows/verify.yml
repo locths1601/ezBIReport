@@ -1,0 +1,61 @@
+name: Verify DRP baseline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Contract, backend and frontend verification
+        shell: pwsh
+        run: ./scripts/Verify.ps1
+      - name: Reject known high severity npm advisories
+        run: npm audit --audit-level=high
+      - run: npx playwright install chromium
+      - name: Studio and embedded host end-to-end
+        run: npm run test:e2e
+      - name: Preserve browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-evidence
+          path: artifacts/
+
+  sql-integration:
+    name: Required real SQL metadata and tenant routing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - name: Start isolated SQL Server with generated credential
+        shell: pwsh
+        run: ./scripts/Start-CiSqlServer.ps1
+      - name: Require migration, repository, JWT catalog and A/B routing tests
+        run: dotnet run --project backend/Reporting.SqlTests --verbosity quiet
+      - name: Clean up this run's SQL container
+        if: always()
+        shell: pwsh
+        run: ./scripts/Stop-CiSqlServer.ps1

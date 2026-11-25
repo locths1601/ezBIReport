@@ -1,0 +1,15 @@
+IF @@TRANCOUNT=0 THROW 51003,'Use the explicit transactional metadata migration runner.',1;
+IF EXISTS(SELECT 1 FROM drp.Users WITH(TABLOCKX,HOLDLOCK)) THROW 51004,'Rollback requires empty metadata tables.',1;
+REVOKE UPDATE, DELETE ON OBJECT::drp.ArtifactGrants FROM drp_runtime;
+REVOKE INSERT, UPDATE ON OBJECT::drp.DatasetAuthorPermissions FROM drp_runtime;
+REVOKE INSERT, UPDATE, DELETE ON OBJECT::drp.DatasetGrants FROM drp_runtime;
+REVOKE INSERT, UPDATE ON OBJECT::drp.Memberships FROM drp_runtime;
+REVOKE SELECT, INSERT ON OBJECT::drp.AuthAudit FROM drp_runtime;
+REVOKE SELECT, INSERT, UPDATE ON OBJECT::drp.RefreshTokens FROM drp_runtime;
+REVOKE SELECT, INSERT, UPDATE ON OBJECT::drp.Users FROM drp_runtime;
+ALTER TABLE drp.Memberships DROP CONSTRAINT DF_Memberships_CanManageUsers;
+ALTER TABLE drp.Memberships DROP COLUMN CanManageUsers;
+DROP TRIGGER drp.TR_AuthAudit_Immutable;
+DROP TABLE drp.AuthAudit;
+DROP TABLE drp.RefreshTokens;
+DROP TABLE drp.Users;

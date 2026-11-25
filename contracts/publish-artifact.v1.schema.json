@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/publish-artifact.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "expectedRevision": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "expectedRevision"
+  ],
+  "additionalProperties": false
+}

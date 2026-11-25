@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-user.v1.schema.json",
+  "description": "ADR-026: a user of the current workspace with their access in it.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "loginName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 254,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "mustChangePassword": {
+      "type": "boolean"
+    },
+    "lastSignInAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "isAdmin": {
+      "type": "boolean"
+    },
+    "canCreateReports": {
+      "type": "boolean"
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "discover": {
+          "type": "boolean"
+        },
+        "manage": {
+          "type": "boolean"
+        },
+        "publish": {
+          "type": "boolean"
+        },
+        "manageSources": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "discover",
+        "manage",
+        "publish",
+        "manageSources"
+      ]
+    },
+    "datasets": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "datasetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canQuery": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "datasetId",
+          "canRead",
+          "canQuery"
+        ]
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canPublish": {
+            "type": "boolean"
+          },
+          "canExecute": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "artifactId",
+          "canRead",
+          "canEdit",
+          "canPublish",
+          "canExecute",
+          "canExport"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "loginName",
+    "displayName",
+    "email",
+    "enabled",
+    "locked",
+    "mustChangePassword",
+    "lastSignInAt",
+    "isAdmin",
+    "canCreateReports",
+    "author",
+    "datasets",
+    "artifacts"
+  ]
+}

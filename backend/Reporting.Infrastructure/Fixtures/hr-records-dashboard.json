@@ -1,0 +1,794 @@
+{
+  "schemaVersion": 2,
+  "kind": "dashboard",
+  "name": "Quản lý hồ sơ nhân sự",
+  "pages": [
+    {
+      "id": "hr-overview",
+      "name": "Tổng quan nhân sự",
+      "widgets": [
+        {
+          "id": "hr-key-figures",
+          "type": "card",
+          "title": "Chỉ số chính",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              },
+              {
+                "field": "seniorityYears",
+                "aggregation": "avg",
+                "alias": "avgSeniority"
+              },
+              {
+                "field": "missingDocuments",
+                "aggregation": "sum",
+                "alias": "missingDocuments"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount",
+              "avgSeniority",
+              "missingDocuments"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-department-slicer",
+          "type": "slicer",
+          "title": "Phòng ban",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "department"
+            ],
+            "measures": [],
+            "filters": [],
+            "sort": [
+              {
+                "field": "department",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "department"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "hr-by-department",
+          "type": "column",
+          "title": "Nhân sự theo phòng ban",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "department"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "headcount",
+                "direction": "desc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "department"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "showDataLabels": true,
+            "yAxisTitle": "Số nhân sự",
+            "colorTheme": "ocean"
+          }
+        },
+        {
+          "id": "hr-gender",
+          "type": "donut",
+          "title": "Cơ cấu giới tính",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "gender"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "gender"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "options": {
+            "showLegend": true,
+            "legendPosition": "bottom",
+            "showDataLabels": false
+          }
+        },
+        {
+          "id": "hr-contract-by-department",
+          "type": "stackedColumn",
+          "title": "Loại hợp đồng theo phòng ban",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "department",
+              "contractType"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "department"
+            ],
+            "series": "contractType",
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 6,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "showLegend": true,
+            "legendPosition": "top"
+          }
+        },
+        {
+          "id": "hr-age-groups",
+          "type": "bar",
+          "title": "Nhóm tuổi",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "ageGroup"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "ageGroup",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "ageGroup"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 8,
+            "w": 4,
+            "h": 4
+          },
+          "options": {
+            "showDataLabels": true
+          }
+        }
+      ],
+      "filters": [
+        {
+          "field": "employmentStatus",
+          "op": "eq",
+          "value": "Đang làm việc"
+        }
+      ]
+    },
+    {
+      "id": "hr-records",
+      "name": "Tình trạng hồ sơ",
+      "widgets": [
+        {
+          "id": "hr-records-complete",
+          "type": "kpi",
+          "title": "Hồ sơ đầy đủ",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [
+              {
+                "field": "recordStatus",
+                "op": "eq",
+                "value": "Đầy đủ"
+              }
+            ],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-records-missing",
+          "type": "kpi",
+          "title": "Hồ sơ thiếu giấy tờ",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [
+              {
+                "field": "recordStatus",
+                "op": "eq",
+                "value": "Thiếu giấy tờ"
+              }
+            ],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-records-pending",
+          "type": "kpi",
+          "title": "Hồ sơ chờ duyệt",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [
+              {
+                "field": "recordStatus",
+                "op": "eq",
+                "value": "Chờ duyệt"
+              }
+            ],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-record-status",
+          "type": "pie",
+          "title": "Tình trạng hồ sơ",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "recordStatus"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "recordStatus"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 4,
+            "h": 4
+          },
+          "options": {
+            "showLegend": true,
+            "legendPosition": "bottom",
+            "showDataLabels": false
+          }
+        },
+        {
+          "id": "hr-record-status-by-department",
+          "type": "stackedBar",
+          "title": "Tình trạng hồ sơ theo phòng ban",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "department",
+              "recordStatus"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "department"
+            ],
+            "series": "recordStatus",
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 4,
+            "y": 2,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "showLegend": true,
+            "legendPosition": "top"
+          }
+        },
+        {
+          "id": "hr-missing-documents",
+          "type": "table",
+          "title": "Nhân sự cần bổ sung hồ sơ",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "employeeId",
+              "department",
+              "jobLevel"
+            ],
+            "measures": [
+              {
+                "field": "missingDocuments",
+                "aggregation": "sum",
+                "alias": "missingDocuments"
+              }
+            ],
+            "filters": [
+              {
+                "field": "missingDocuments",
+                "op": "gt",
+                "value": 0
+              }
+            ],
+            "sort": [
+              {
+                "field": "missingDocuments",
+                "direction": "desc"
+              },
+              {
+                "field": "employeeId",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "employeeId",
+              "department",
+              "jobLevel"
+            ],
+            "values": [
+              "missingDocuments"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 6
+          }
+        }
+      ],
+      "filters": [
+        {
+          "field": "employmentStatus",
+          "op": "eq",
+          "value": "Đang làm việc"
+        }
+      ]
+    },
+    {
+      "id": "hr-movement",
+      "name": "Biến động nhân sự",
+      "widgets": [
+        {
+          "id": "hr-all-employees",
+          "type": "kpi",
+          "title": "Tổng hồ sơ (gồm đã nghỉ)",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-resigned",
+          "type": "kpi",
+          "title": "Đã nghỉ việc",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [
+              {
+                "field": "employmentStatus",
+                "op": "eq",
+                "value": "Đã nghỉ việc"
+              }
+            ],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          }
+        },
+        {
+          "id": "hr-employment-status",
+          "type": "donut",
+          "title": "Trạng thái làm việc",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "employmentStatus"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "employmentStatus"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 4
+          },
+          "options": {
+            "showLegend": true,
+            "legendPosition": "bottom",
+            "showDataLabels": false
+          }
+        },
+        {
+          "id": "hr-hires-by-year",
+          "type": "column",
+          "title": "Tuyển mới theo năm",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "hireDate"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "hireDate",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500,
+            "timeGrains": {
+              "hireDate": "year"
+            }
+          },
+          "encoding": {
+            "category": [
+              "hireDate"
+            ],
+            "values": [
+              "headcount"
+            ],
+            "drillLevels": [
+              {
+                "field": "hireDate",
+                "timeGrain": "year"
+              },
+              {
+                "field": "hireDate",
+                "timeGrain": "month"
+              }
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 8,
+            "h": 4
+          },
+          "options": {
+            "showDataLabels": true,
+            "yAxisTitle": "Số nhân sự"
+          }
+        },
+        {
+          "id": "hr-seniority-by-level",
+          "type": "bar",
+          "title": "Thâm niên trung bình theo cấp bậc (năm)",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "jobLevel"
+            ],
+            "measures": [
+              {
+                "field": "seniorityYears",
+                "aggregation": "avg",
+                "alias": "avgSeniority"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "avgSeniority",
+                "direction": "desc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "jobLevel"
+            ],
+            "values": [
+              "avgSeniority"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 6,
+            "w": 6,
+            "h": 4
+          },
+          "options": {
+            "showDataLabels": true
+          }
+        },
+        {
+          "id": "hr-status-by-department",
+          "type": "table",
+          "title": "Nhân sự theo phòng ban và trạng thái",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "hr.employees",
+            "dimensions": [
+              "department",
+              "employmentStatus"
+            ],
+            "measures": [
+              {
+                "field": "headcount",
+                "aggregation": "sum",
+                "alias": "headcount"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "department",
+                "direction": "asc"
+              },
+              {
+                "field": "employmentStatus",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "department",
+              "employmentStatus"
+            ],
+            "values": [
+              "headcount"
+            ]
+          },
+          "layout": {
+            "x": 6,
+            "y": 6,
+            "w": 6,
+            "h": 4
+          }
+        }
+      ]
+    }
+  ]
+}

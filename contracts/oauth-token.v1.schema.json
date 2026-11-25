@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/oauth-token.v1.schema.json",
+  "description": "ADR-026 phase 2: OAuth 2.0 access token response for the client credentials grant (RFC 6749 section 5.1). Property names follow the RFC.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "access_token": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 8192
+    },
+    "token_type": {
+      "const": "Bearer"
+    },
+    "expires_in": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^(datasets:read|query|artifacts:read|artifacts:execute|export)( (datasets:read|query|artifacts:read|artifacts:execute|export))*$"
+    }
+  },
+  "required": [
+    "access_token",
+    "token_type",
+    "expires_in",
+    "scope"
+  ]
+}

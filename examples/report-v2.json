@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 2,
+  "kind": "report",
+  "name": "Sales by region",
+  "page": {
+    "size": "A4",
+    "orientation": "portrait",
+    "marginsMm": {
+      "topMm": 15,
+      "rightMm": 15,
+      "bottomMm": 15,
+      "leftMm": 15
+    },
+    "header": "Sales summary",
+    "footer": "Confidential",
+    "showPageNumber": true
+  },
+  "components": [
+    {
+      "id": "sales-table",
+      "type": "table",
+      "query": {
+        "schemaVersion": 1,
+        "datasetId": "sales.orders",
+        "dimensions": [
+          "region"
+        ],
+        "measures": [
+          {
+            "field": "revenue",
+            "aggregation": "sum",
+            "alias": "drp_m_0"
+          }
+        ],
+        "filters": [],
+        "sort": [],
+        "limit": 500
+      }
+    }
+  ],
+  "grouping": {
+    "field": "region",
+    "showSubtotals": true,
+    "showGrandTotal": true
+  },
+  "formats": [
+    {
+      "columnId": "drp_m_0",
+      "format": "currency",
+      "decimalPlaces": 2,
+      "currencyCode": "USD"
+    }
+  ]
+}

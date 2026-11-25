@@ -1,0 +1,717 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/artifact.v1.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "report"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "page": {
+          "$ref": "#/$defs/reportPageV1"
+        },
+        "components": {
+          "$ref": "#/$defs/reportComponents"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "page",
+        "components"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "report"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "page": {
+          "$ref": "#/$defs/reportPageV2"
+        },
+        "components": {
+          "$ref": "#/$defs/reportComponents"
+        },
+        "grouping": {
+          "$ref": "#/$defs/reportGrouping"
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reportColumnFormat"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "page",
+        "components",
+        "formats"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "dashboard"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "kpi",
+                  "table",
+                  "bar",
+                  "line",
+                  "pie"
+                ]
+              },
+              "query": {
+                "$ref": "query.v1.schema.json"
+              },
+              "layout": {
+                "$ref": "#/$defs/widgetLayout"
+              },
+              "options": {
+                "type": "object",
+                "properties": {
+                  "colorTheme": {
+                    "type": "string"
+                  },
+                  "primaryColor": {
+                    "type": "string"
+                  },
+                  "showLegend": {
+                    "type": "boolean"
+                  },
+                  "legendPosition": {
+                    "type": "string",
+                    "enum": [
+                      "top",
+                      "bottom",
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "showDataLabels": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "query",
+              "layout"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "widgets"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "dashboard"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dashboardPage"
+          },
+          "minItems": 1,
+          "maxItems": 10
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "query.v1.schema.json#/properties/filters/items"
+          },
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "name",
+        "pages"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "reportPageV1": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "const": "A4"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        }
+      },
+      "required": [
+        "size",
+        "orientation"
+      ],
+      "additionalProperties": false
+    },
+    "reportPageV2": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "const": "A4"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "marginsMm": {
+          "type": "object",
+          "properties": {
+            "topMm": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 40
+            },
+            "rightMm": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 40
+            },
+            "bottomMm": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 40
+            },
+            "leftMm": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 40
+            }
+          },
+          "required": [
+            "topMm",
+            "rightMm",
+            "bottomMm",
+            "leftMm"
+          ],
+          "additionalProperties": false
+        },
+        "header": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "footer": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "showPageNumber": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "size",
+        "orientation",
+        "marginsMm",
+        "header",
+        "footer",
+        "showPageNumber"
+      ],
+      "additionalProperties": false
+    },
+    "reportComponents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "type": {
+            "const": "table"
+          },
+          "query": {
+            "$ref": "query.v1.schema.json"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 20
+    },
+    "reportGrouping": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+        },
+        "showSubtotals": {
+          "type": "boolean"
+        },
+        "showGrandTotal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field",
+        "showSubtotals",
+        "showGrandTotal"
+      ],
+      "anyOf": [
+        {
+          "properties": {
+            "showSubtotals": {
+              "const": true
+            }
+          }
+        },
+        {
+          "properties": {
+            "showGrandTotal": {
+              "const": true
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "reportColumnFormat": {
+      "type": "object",
+      "properties": {
+        "columnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "number",
+            "currency",
+            "date"
+          ]
+        },
+        "decimalPlaces": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "currencyCode": {
+          "type": "string",
+          "enum": [
+            "USD",
+            "EUR",
+            "GBP",
+            "VND",
+            "JPY",
+            "CAD",
+            "AUD",
+            "CHF",
+            "CNY",
+            "INR"
+          ]
+        }
+      },
+      "required": [
+        "columnId",
+        "format"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "currency"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "required": [
+              "currencyCode"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "date"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "decimalPlaces"
+                  ]
+                },
+                {
+                  "required": [
+                    "currencyCode"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "number"
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "currencyCode"
+              ]
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "widgetLayout": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "outputId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "dashboardPage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dashboardWidgetV2"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "query.v1.schema.json#/properties/filters/items"
+          },
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "widgets"
+      ],
+      "additionalProperties": false
+    },
+    "widgetEncoding": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputId"
+          },
+          "maxItems": 50,
+          "uniqueItems": true
+        },
+        "series": {
+          "$ref": "#/$defs/outputId"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputId"
+          },
+          "maxItems": 50,
+          "uniqueItems": true
+        },
+        "secondaryValues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputId"
+          },
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "tooltips": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outputId"
+          },
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "size": {
+          "$ref": "#/$defs/outputId"
+        },
+        "drillLevels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "$ref": "#/$defs/outputId"
+              },
+              "timeGrain": {
+                "type": "string",
+                "enum": [
+                  "year",
+                  "quarter",
+                  "month",
+                  "week",
+                  "day"
+                ]
+              }
+            },
+            "required": [
+              "field"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "widgetOptionsV2": {
+      "type": "object",
+      "properties": {
+        "colorTheme": {
+          "type": "string"
+        },
+        "primaryColor": {
+          "type": "string"
+        },
+        "showLegend": {
+          "type": "boolean"
+        },
+        "legendPosition": {
+          "type": "string",
+          "enum": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ]
+        },
+        "showDataLabels": {
+          "type": "boolean"
+        },
+        "showTitle": {
+          "type": "boolean"
+        },
+        "showGridlines": {
+          "type": "boolean"
+        },
+        "xAxisTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "yAxisTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "gaugeMax": {
+          "type": "number"
+        },
+        "gaugeTarget": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dashboardWidgetV2": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "kpi",
+            "card",
+            "table",
+            "matrix",
+            "bar",
+            "column",
+            "stackedBar",
+            "stackedColumn",
+            "percentStackedColumn",
+            "line",
+            "area",
+            "stackedArea",
+            "combo",
+            "pie",
+            "donut",
+            "scatter",
+            "treemap",
+            "funnel",
+            "gauge",
+            "slicer"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "query": {
+          "$ref": "query.v1.schema.json"
+        },
+        "encoding": {
+          "$ref": "#/$defs/widgetEncoding"
+        },
+        "layout": {
+          "$ref": "#/$defs/widgetLayout"
+        },
+        "options": {
+          "$ref": "#/$defs/widgetOptionsV2"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "query",
+        "encoding",
+        "layout"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

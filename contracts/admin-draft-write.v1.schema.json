@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-draft-write.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "datasetId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "approvedViewId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "grain": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sourceFieldId": {
+            "type": "string",
+            "pattern": "^c[1-9][0-9]*$",
+            "maxLength": 12
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "dimension",
+              "measure"
+            ]
+          },
+          "allowedAggregations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "sum",
+                "avg",
+                "min",
+                "max",
+                "count",
+                "countDistinct"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 6
+          },
+          "filterable": {
+            "type": "boolean"
+          },
+          "sortable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sourceFieldId",
+          "id",
+          "label",
+          "role",
+          "allowedAggregations",
+          "filterable",
+          "sortable"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 100
+    },
+    "parameters": {
+      "description": "ADR-024: procedure parameters viewers of the published dataset may change, with the label they read.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "label"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^@[A-Za-z_][A-Za-z0-9_]{0,126}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "datasetId",
+    "approvedViewId",
+    "name",
+    "description",
+    "grain",
+    "fields"
+  ],
+  "additionalProperties": false
+}

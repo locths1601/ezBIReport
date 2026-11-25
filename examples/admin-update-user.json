@@ -1,0 +1,29 @@
+{
+  "displayName": "HR Viewer",
+  "enabled": true,
+  "isAdmin": false,
+  "canCreateReports": false,
+  "author": {
+    "discover": false,
+    "manage": false,
+    "publish": false,
+    "manageSources": false
+  },
+  "datasets": [
+    {
+      "datasetId": "hr.turnover",
+      "canRead": true,
+      "canQuery": true
+    }
+  ],
+  "artifacts": [
+    {
+      "artifactId": "a-156102febc4b4913986d72064baee448",
+      "canRead": true,
+      "canEdit": false,
+      "canPublish": false,
+      "canExecute": true,
+      "canExport": true
+    }
+  ]
+}

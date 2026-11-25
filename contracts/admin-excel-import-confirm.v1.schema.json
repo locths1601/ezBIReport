@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-excel-import-confirm.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "file": {
+      "type": "string",
+      "contentMediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "description": "Multipart file content. The server independently validates the actual XLSX package."
+    },
+    "approvedViewId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "sheetName": { "type": "string", "minLength": 1, "maxLength": 31 },
+    "headerRow": { "type": "string", "pattern": "^[1-9][0-9]{0,4}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+    "fields": {
+      "type": "string",
+      "maxLength": 16384,
+      "description": "JSON-serialized array of reviewed field IDs and selected types."
+    }
+  },
+  "required": ["file", "approvedViewId", "sheetName", "headerRow", "sha256", "fields"],
+  "additionalProperties": false
+}

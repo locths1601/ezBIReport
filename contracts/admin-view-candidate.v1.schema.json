@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-view-candidate.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "objectName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "columnCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "approved": {
+      "type": "boolean"
+    },
+    "objectType": {
+      "type": "string",
+      "enum": [
+        "view",
+        "table",
+        "procedure"
+      ]
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^@[A-Za-z_][A-Za-z0-9_]{0,126}$"
+          },
+          "dataType": {
+            "type": "string",
+            "enum": [
+              "string",
+              "integer",
+              "decimal",
+              "date"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "dataType"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaName",
+    "objectName",
+    "columnCount",
+    "approved",
+    "objectType"
+  ],
+  "additionalProperties": false
+}

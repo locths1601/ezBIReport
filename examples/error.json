@@ -1,0 +1,5 @@
+{
+  "code": "forbidden",
+  "message": "Access denied.",
+  "correlationId": "request-123"
+}

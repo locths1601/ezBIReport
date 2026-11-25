@@ -1,0 +1,69 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api-demo",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "backend/Reporting.Api",
+        "--",
+        "--environment",
+        "Development",
+        "--Authentication:Mode",
+        "Demo",
+        "--Store:Mode",
+        "Demo",
+        "--urls",
+        "http://127.0.0.1:5050"
+      ],
+      "port": 5050,
+      "url": "http://127.0.0.1:5050"
+    },
+    {
+      "name": "studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:studio"
+      ],
+      "port": 5173,
+      "url": "http://127.0.0.1:5173"
+    },
+    {
+      "name": "host-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:host"
+      ],
+      "port": 5174,
+      "url": "http://127.0.0.1:5174"
+    },
+    {
+      "name": "api-sql",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        ".local/sql-dev/run-api.ps1"
+      ],
+      "port": 5050,
+      "url": "http://127.0.0.1:5050"
+    },
+    {
+      "name": "studio-jwt",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:VITE_DRP_AUTH_MODE='jwt'; npm run dev:studio"
+      ],
+      "port": 5173,
+      "url": "http://127.0.0.1:5173"
+    }
+  ]
+}

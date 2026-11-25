@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "sales.orders",
+  "dimensions": [
+    "region"
+  ],
+  "measures": [
+    {
+      "field": "revenue",
+      "aggregation": "sum",
+      "alias": "totalRevenue"
+    }
+  ],
+  "filters": [],
+  "sort": [],
+  "limit": 100,
+  "tenantId": "tenant-b"
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-data-source-summary.v1.schema.json",
+  "type": "object",
+  "properties": {
+    "alias": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "sqlServer",
+        "developmentFixture"
+      ]
+    },
+    "serverName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "databaseName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "credential": {
+      "type": "string",
+      "enum": [
+        "configured",
+        "missing",
+        "notRequired"
+      ]
+    },
+    "excelImportConfigured": {
+      "type": "boolean"
+    },
+    "approvedViewCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "datasetCount": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "alias",
+    "kind",
+    "serverName",
+    "databaseName",
+    "enabled",
+    "credential",
+    "excelImportConfigured",
+    "approvedViewCount",
+    "datasetCount"
+  ],
+  "additionalProperties": false
+}

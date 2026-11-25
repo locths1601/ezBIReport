@@ -1,0 +1,44 @@
+{
+  "asOf": "2026-11-19",
+  "employees": 60,
+  "active": 51,
+  "resigned": 9,
+  "activeMissingDocuments": 28,
+  "activeAverageSeniority": 4.4216,
+  "activeByDepartment": {
+    "Kinh doanh": 15,
+    "Kỹ thuật": 15,
+    "Nhân sự": 6,
+    "Tài chính": 6,
+    "Vận hành": 9
+  },
+  "activeByGender": {
+    "Nam": 25,
+    "Nữ": 26
+  },
+  "activeByRecordStatus": {
+    "Chờ duyệt": 7,
+    "Thiếu giấy tờ": 15,
+    "Đầy đủ": 29
+  },
+  "activeByContractType": {
+    "Chính thức": 40,
+    "Thời vụ": 9,
+    "Thử việc": 2
+  },
+  "activeWithMissingDocuments": 15,
+  "hiresByYear": {
+    "2018": 10,
+    "2020": 14,
+    "2021": 4,
+    "2022": 6,
+    "2023": 9,
+    "2024": 3,
+    "2025": 10,
+    "2026": 4
+  },
+  "allByEmploymentStatus": {
+    "Đang làm việc": 51,
+    "Đã nghỉ việc": 9
+  }
+}

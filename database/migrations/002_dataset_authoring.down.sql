@@ -1,0 +1,10 @@
+IF @@TRANCOUNT=0 THROW 51003,'Use the explicit transactional metadata migration runner.',1;
+IF EXISTS(SELECT 1 FROM drp.DatasetAuthorPermissions WITH(TABLOCKX,HOLDLOCK)) OR EXISTS(SELECT 1 FROM drp.ApprovedViews WITH(TABLOCKX,HOLDLOCK)) OR EXISTS(SELECT 1 FROM drp.DatasetDrafts WITH(TABLOCKX,HOLDLOCK)) OR EXISTS(SELECT 1 FROM drp.PublishedDatasetValidations WITH(TABLOCKX,HOLDLOCK)) OR EXISTS(SELECT 1 FROM drp.DatasetAdminAudit WITH(TABLOCKX,HOLDLOCK)) THROW 51004,'Rollback requires empty metadata tables.',1;
+DROP TRIGGER drp.TR_ApprovedViews_ImmutableTarget;
+DROP TRIGGER drp.TR_PublishedDatasetValidations_Immutable;
+DROP TABLE drp.DatasetAdminAudit;
+DROP TABLE drp.PublishedDatasetValidations;
+DROP TABLE drp.DatasetDrafts;
+DROP TABLE drp.ApprovedViews;
+DROP TABLE drp.DatasetAuthorPermissions;
+DROP ROLE drp_dataset_author;

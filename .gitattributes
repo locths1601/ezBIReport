@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.sql text eol=lf
+# Migrations are embedded and checksummed byte for byte (drp.SchemaMigrations,
+# SqlMetadataRepository). Keep their exact bytes, CRLF included, or an installed
+# DRP_Metadata database stops matching the code.
+database/migrations/*.sql -text
+database/schema-fingerprint*.sql -text

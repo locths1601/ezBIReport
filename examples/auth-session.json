@@ -1,0 +1,17 @@
+{
+  "user": {
+    "id": "a7d3c1e2-5b4f-4e8a-9c21-0f6e2d8b4a11",
+    "loginName": "analyst",
+    "displayName": "Data Analyst"
+  },
+  "workspaces": [
+    {
+      "tenantId": "ezhr",
+      "tenantName": "ezHR",
+      "appId": "studio",
+      "appName": "Reporting Studio",
+      "isAdmin": false
+    }
+  ],
+  "mustChangePassword": false
+}

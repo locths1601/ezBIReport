@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/auth-token.v1.schema.json",
+  "description": "ADR-026: a short-lived DRP access token for one workspace.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "accessToken": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 8192
+    },
+    "tokenType": {
+      "const": "Bearer"
+    },
+    "expiresIn": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 3600
+    },
+    "user": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "loginName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "loginName",
+        "displayName"
+      ]
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenantId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+        },
+        "tenantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "appId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+        },
+        "appName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "isAdmin": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tenantId",
+        "tenantName",
+        "appId",
+        "appName",
+        "isAdmin"
+      ]
+    }
+  },
+  "required": [
+    "accessToken",
+    "tokenType",
+    "expiresIn",
+    "user",
+    "workspace"
+  ]
+}

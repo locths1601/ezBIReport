@@ -1,0 +1,24 @@
+{
+  "id": "771fd594-30ba-45d2-b25f-f8b57c7d0cba",
+  "name": "Approved sales",
+  "fields": [
+    {
+      "id": "c1",
+      "label": "Revenue",
+      "dataType": "decimal",
+      "nullable": false
+    }
+  ],
+  "parameters": [
+    {
+      "name": "@FromYear",
+      "dataType": "date",
+      "value": "2025-01-01"
+    },
+    {
+      "name": "@ToYear",
+      "dataType": "date",
+      "value": "2026-12-31"
+    }
+  ]
+}

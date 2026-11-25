@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "sales.orders",
+  "version": 1,
+  "name": "Sales Orders",
+  "description": "Approved sample order revenue",
+  "grain": "One row per order",
+  "fields": [
+    {
+      "id": "region",
+      "label": "Region",
+      "dataType": "string",
+      "role": "dimension",
+      "allowedAggregations": [
+        "count"
+      ],
+      "filterable": true,
+      "sortable": true
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "dataType": "decimal",
+      "role": "measure",
+      "allowedAggregations": [
+        "sum",
+        "avg",
+        "min",
+        "max",
+        "count"
+      ],
+      "filterable": true,
+      "sortable": true
+    }
+  ]
+}

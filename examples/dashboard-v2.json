@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "kind": "dashboard",
+  "name": "Sales dashboard v2",
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Overview",
+      "widgets": [
+        {
+          "id": "revenue-by-region-category",
+          "type": "stackedColumn",
+          "title": "Revenue by region and category",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "sales.orders",
+            "dimensions": [
+              "region",
+              "category"
+            ],
+            "measures": [
+              {
+                "field": "revenue",
+                "aggregation": "sum",
+                "alias": "totalRevenue"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "region"
+            ],
+            "series": "category",
+            "values": [
+              "totalRevenue"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 5
+          },
+          "options": {
+            "colorTheme": "ocean",
+            "showLegend": true,
+            "legendPosition": "top",
+            "showTitle": true,
+            "yAxisTitle": "Revenue"
+          }
+        },
+        {
+          "id": "revenue-gauge",
+          "type": "gauge",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "sales.orders",
+            "dimensions": [],
+            "measures": [
+              {
+                "field": "revenue",
+                "aggregation": "sum"
+              }
+            ],
+            "filters": [],
+            "sort": [],
+            "limit": 1
+          },
+          "encoding": {
+            "values": [
+              "sum_revenue"
+            ]
+          },
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 5
+          },
+          "options": {
+            "gaugeMax": 1000,
+            "gaugeTarget": 800
+          }
+        },
+        {
+          "id": "region-slicer",
+          "type": "slicer",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "sales.orders",
+            "dimensions": [
+              "region"
+            ],
+            "measures": [],
+            "filters": [],
+            "sort": [
+              {
+                "field": "region",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500
+          },
+          "encoding": {
+            "category": [
+              "region"
+            ]
+          },
+          "layout": {
+            "x": 0,
+            "y": 5,
+            "w": 4,
+            "h": 4
+          }
+        },
+        {
+          "id": "revenue-by-month",
+          "type": "column",
+          "title": "Revenue by month",
+          "query": {
+            "schemaVersion": 1,
+            "datasetId": "sales.orders",
+            "dimensions": [
+              "orderDate"
+            ],
+            "measures": [
+              {
+                "field": "revenue",
+                "aggregation": "sum",
+                "alias": "revenue"
+              }
+            ],
+            "filters": [],
+            "sort": [
+              {
+                "field": "orderDate",
+                "direction": "asc"
+              }
+            ],
+            "limit": 500,
+            "timeGrains": {
+              "orderDate": "month"
+            },
+            "topN": {
+              "by": "revenue",
+              "n": 12,
+              "direction": "top"
+            }
+          },
+          "encoding": {
+            "category": [
+              "orderDate"
+            ],
+            "values": [
+              "revenue"
+            ],
+            "drillLevels": [
+              {
+                "field": "orderDate",
+                "timeGrain": "month"
+              },
+              {
+                "field": "orderDate",
+                "timeGrain": "day"
+              }
+            ]
+          },
+          "layout": {
+            "x": 4,
+            "y": 5,
+            "w": 8,
+            "h": 4
+          }
+        }
+      ],
+      "filters": [
+        {
+          "field": "revenue",
+          "op": "gt",
+          "value": 0
+        }
+      ]
+    }
+  ],
+  "filters": [
+    {
+      "field": "region",
+      "op": "in",
+      "value": [
+        "North",
+        "South"
+      ]
+    }
+  ]
+}

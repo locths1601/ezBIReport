@@ -1,0 +1,38 @@
+{
+  "id": "report-123",
+  "revision": 1,
+  "status": "draft",
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "report",
+    "name": "Sales by region",
+    "page": {
+      "size": "A4",
+      "orientation": "portrait"
+    },
+    "components": [
+      {
+        "id": "sales-table",
+        "type": "table",
+        "query": {
+          "schemaVersion": 1,
+          "datasetId": "sales.orders",
+          "dimensions": [
+            "region"
+          ],
+          "measures": [
+            {
+              "field": "revenue",
+              "aggregation": "sum",
+              "alias": "totalRevenue"
+            }
+          ],
+          "filters": [],
+          "sort": [],
+          "limit": 100
+        }
+      }
+    ]
+  },
+  "publishedVersion": null
+}

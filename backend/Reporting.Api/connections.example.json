@@ -1,0 +1,18 @@
+{
+  // Copy this file to connections.json next to the API (or set ConnectionsFile__Path)
+  // and keep it out of Git. Only the API service account should be able to read it.
+  // Edits apply without restarting the API. See docs/adr/ADR-022-connections-file.md.
+  "connections": [
+    {
+      // Name in A-Z, 0-9 and _. It becomes the reference env:DRP_SOURCE_HR_SAMPLE,
+      // which appears under Studio > Data sources > Register connection.
+      "name": "HR_SAMPLE",
+      // The workspace (tenant) that may use this connection. One tenant per connection.
+      "tenantId": "tenant-a",
+      // Read-only login. Windows authentication needs no password in this file.
+      "connectionString": "Server=localhost;Database=DrpHrSample;Integrated Security=True;Encrypt=True;"
+      // Optional, only for Excel import (writer login, becomes env:DRP_IMPORT_HR_SAMPLE):
+      // "importConnectionString": "Server=localhost;Database=DrpHrSample;Integrated Security=True;Encrypt=True;"
+    }
+  ]
+}

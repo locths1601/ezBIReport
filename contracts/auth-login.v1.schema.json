@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/auth-login.v1.schema.json",
+  "description": "ADR-026: sign in with a DRP account. The response sets the refresh cookie; it never contains a password or refresh token.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "loginName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "password": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "loginName",
+    "password"
+  ]
+}

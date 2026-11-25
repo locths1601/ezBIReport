@@ -1,0 +1,17 @@
+{
+  "name": "HR portal",
+  "enabled": true,
+  "scopes": [
+    "datasets:read",
+    "query",
+    "artifacts:execute"
+  ],
+  "datasets": [
+    {
+      "datasetId": "hr.turnover",
+      "canRead": true,
+      "canQuery": true
+    }
+  ],
+  "artifacts": []
+}

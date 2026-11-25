@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "sales.orders",
+  "dimensions": [
+    "region"
+  ],
+  "measures": [
+    {
+      "field": "revenue",
+      "aggregation": "sum",
+      "alias": "totalRevenue"
+    }
+  ],
+  "filters": [
+    {
+      "field": "region",
+      "op": "execute",
+      "value": "test"
+    }
+  ],
+  "sort": [],
+  "limit": 100
+}
