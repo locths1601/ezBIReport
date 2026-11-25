@@ -41,10 +41,14 @@ is the first priority of the codebase.
 
 Read this before you copy the folder or start coding.
 
-- **This folder is not a Git repository yet** (`git status` fails), and no
-  remote or hosted CI run exists. Run `git init` and make the first commit
-  *before* you share the code. `.gitignore` then keeps local secrets out of the
-  repository. A plain folder copy does not.
+- **Share the code through Git, never as a folder copy.** The repository was
+  initialised on 2026-11-25 (branch `main`). It has no remote yet, so no hosted
+  CI run has happened. `.gitignore` keeps local secrets out of commits; a plain
+  folder copy carries them along.
+- **Applied migrations are byte-exact.** `.gitattributes` marks
+  `database/migrations/*.sql` and the schema fingerprint scripts `-text`. The
+  migration runner checksums every byte, so editors or Git must never change
+  their line endings.
 - **Local secrets that must never leave this machine.** `.gitignore` covers all
   of them:
   - `backend/Reporting.Api/connections.json`: real tenant connection strings.
