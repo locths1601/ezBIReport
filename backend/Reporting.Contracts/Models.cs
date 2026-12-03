@@ -33,14 +33,19 @@ public sealed record QueryRequest(int SchemaVersion, string DatasetId, IReadOnly
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [property: JsonConverter(typeof(OptionalNonNullConverter<QueryTopN>))] QueryTopN? TopN = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: JsonConverter(typeof(OptionalNonNullConverter<IReadOnlyList<ProcedureArgument>>))] IReadOnlyList<ProcedureArgument>? Parameters = null);
+    [property: JsonConverter(typeof(OptionalNonNullConverter<IReadOnlyList<ProcedureArgument>>))] IReadOnlyList<ProcedureArgument>? Parameters = null,
+    /// <summary>ADR-037: "use" or "refresh" the design-time procedure result cache; honoured by POST /v1/query only.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: JsonConverter(typeof(OptionalNonNullConverter<string>))] string? SourceCache = null);
 /// <summary>ADR-019: keep the n result rows with the highest (top) or lowest (bottom) value of a measure output.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record QueryTopN(string By, int N, string Direction);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record QueryColumn(string Id, string Label, string DataType);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record QueryResult(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<Dictionary<string, object?>> Rows, bool HasMore);
+public sealed record QueryResult(IReadOnlyList<QueryColumn> Columns, IReadOnlyList<Dictionary<string, object?>> Rows, bool HasMore,
+    /// <summary>ADR-037: when the stored procedure ran, if the result came from or was built into the design-time cache.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? DataAsOf = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ApiError(string Code, string Message, string CorrelationId);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -54,7 +59,12 @@ public sealed record ReportPage(string Size, string Orientation,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [property: JsonConverter(typeof(OptionalNonNullConverter<string>))] string? Footer = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: JsonConverter(typeof(OptionalNullableValueConverter<bool>))] bool? ShowPageNumber = null);
+    [property: JsonConverter(typeof(OptionalNullableValueConverter<bool>))] bool? ShowPageNumber = null,
+    // ADR-036: only for Size == "custom" (portrait sense; landscape swaps them).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: JsonConverter(typeof(OptionalNullableValueConverter<int>))] int? WidthMm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: JsonConverter(typeof(OptionalNullableValueConverter<int>))] int? HeightMm = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReportGrouping(string Field, bool ShowSubtotals, bool ShowGrandTotal);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

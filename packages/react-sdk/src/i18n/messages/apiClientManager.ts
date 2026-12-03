@@ -61,6 +61,9 @@ export const apiClientManagerMessages = defineMessages('apiClientManager', {
   discard: 'Discard changes',
   saving: 'Saving…',
   saveClient: 'Save client',
+  moreScopes: '+{count} more',
+  noGrantsTitle: 'No dataset or report grants assigned yet',
+  noGrantsBody: 'This client has active scopes, but cannot read or run any data until you grant at least one dataset or published report below.',
 }, {
   'scope.datasets:read': 'Đọc dataset',
   'scope.datasets:read.help': 'Liệt kê dataset và đọc các trường của dataset.',
@@ -121,4 +124,7 @@ export const apiClientManagerMessages = defineMessages('apiClientManager', {
   discard: 'Bỏ thay đổi',
   saving: 'Đang lưu…',
   saveClient: 'Lưu client',
+  moreScopes: '+{count} quyền khác',
+  noGrantsTitle: 'Chưa cấp quyền dataset hoặc báo cáo nào',
+  noGrantsBody: 'API client này đã bật scope nhưng vẫn chưa thể đọc hay chạy dữ liệu cho đến khi bạn cấp quyền ít nhất một dataset hoặc báo cáo bên dưới.',
 });

@@ -84,8 +84,11 @@ describe('report designer in Vietnamese', () => {
     render(<LocaleProvider locale="vi">
       <PagePanel page={page} disabled={false} onPage={noop} onEditHeader={noop} onEditFooter={noop} />
     </LocaleProvider>);
-    expect(screen.getByRole('combobox', { name: 'Hướng giấy' })).toBeTruthy();
-    expect(screen.getByText('Dọc (A4)')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Hướng giấy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Dọc', pressed: true })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Khổ giấy' })).toBeTruthy();
+    expect(screen.getByRole('spinbutton', { name: 'Chiều rộng giấy (mm)' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Đơn vị' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Lề có sẵn' })).toBeTruthy();
     expect(screen.getByText('Vừa')).toBeTruthy();
     expect(screen.getByText('15 mm')).toBeTruthy();

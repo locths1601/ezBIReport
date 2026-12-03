@@ -78,6 +78,8 @@ export interface DataSourceTestResult { status: 'healthy' | 'unavailable'; check
 export interface ProcedureParameterInfo { name: string; dataType: 'string' | 'integer' | 'decimal' | 'date' }
 export interface ProcedureArgument { name: string; value: string }
 export interface ViewCandidate { schemaName: string; objectName: string; objectType: SourceObjectType; columnCount: number; approved: boolean; parameters?: ProcedureParameterInfo[] }
+/** POST /admin/sources/{alias}/view-candidates/search: one type and part of the schema.object name; at most 100 come back. */
+export interface ViewCandidateSearchRequest { objectType: SourceObjectType; search?: string }
 /** ADR-035 D1: rename an approved object; a procedure's defaults only while no dataset uses it. */
 export interface UpdateApprovedViewRequest { name: string; parameters?: ProcedureArgument[] }
 /** ADR-035 D2: what stops an approved object from being removed. Empty means it can be. */

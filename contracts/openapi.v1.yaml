@@ -217,6 +217,7 @@
     "/v1/query": {
       "post": {
         "operationId": "executeQuery",
+        "description": "Runs a logical query on a published dataset. ADR-037: on a stored-procedure dataset, sourceCache \"use\" or \"refresh\" answers from a design-time result cached for up to 10 minutes in the source database, and the result then carries dataAsOf; without sourceCache the procedure runs live.",
         "responses": {
           "200": {
             "description": "Success",
@@ -2209,6 +2210,107 @@
         ],
         "tags": [
           "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/view-candidates/search": {
+      "post": {
+        "operationId": "searchViewCandidates",
+        "summary": "Search objects to approve",
+        "description": "Objects the reader login can SELECT or EXECUTE, of one type and whose schema.object name contains the search text (names, column counts and procedure parameters only). At most 100 are returned and only those procedures are described, so the approval form reads nothing until the user searches. A POST body because query strings are refused on /v1.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-view-candidate-search.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Schema-bound, non-system views (names and column counts only).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-view-candidate.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Not available in the Development demo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown object type or search text too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
         ]
       },
       "parameters": [

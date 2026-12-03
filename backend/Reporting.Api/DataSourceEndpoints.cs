@@ -20,7 +20,9 @@ internal static class DataSourceEndpoints
         administration.MapPut("/sources/{alias}/access", (string alias, UpdateDataSourceAccessRequest request, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.SetAccessAsync(c.Require(), alias, request, ct));
         administration.MapGet("/sources/{alias}/activity", (string alias, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.ListActivityAsync(c.Require(), alias, ct));
         administration.MapPost("/sources/{alias}/test", (string alias, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.TestAsync(c.Require(), alias, ct));
-        administration.MapGet("/sources/{alias}/view-candidates", (string alias, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.ListViewCandidatesAsync(c.Require(), alias, ct));
+        administration.MapGet("/sources/{alias}/view-candidates", (string alias, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.ListViewCandidatesAsync(c.Require(), alias, null, ct));
+        // Query strings are refused on /v1 (context_override), so the approval form's search is a POST body.
+        administration.MapPost("/sources/{alias}/view-candidates/search", (string alias, ViewCandidateSearchRequest request, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) => service.ListViewCandidatesAsync(c.Require(), alias, DataSourceRules.CandidateSearch(request), ct));
         administration.MapPost("/sources/{alias}/views", async (string alias, RegisterApprovedViewRequest request, ContextAccessor c, IDataSourceAdminService service, CancellationToken ct) =>
         {
             var view = await service.RegisterViewAsync(c.Require(), alias, request, ct);

@@ -113,6 +113,11 @@ public sealed record ApprovedViewDependantDataset(string DatasetId, string Name,
 /// <summary>ADR-035 D2: what stops an approved object from being removed. Empty means it can be.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ApprovedViewDependants(IReadOnlyList<ApprovedViewDependantDataset> Datasets, int ExcelSnapshotCount);
+/// <summary>Searches the objects a source offers for approval: one type and part of the schema.object name.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ViewCandidateSearchRequest(
+    string ObjectType,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Search = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RegisterApprovedViewRequest(
     string SchemaName,

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import type { DatasetDefinition, QueryMeasure, QueryResult } from '@drp/contracts';
+import { useState } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import type { DatasetDefinition, QueryMeasure, QueryResult, ReportColumnFormat } from '@drp/contracts';
 import { ReportTable } from './report-table';
+import { setActiveDraggedField, useDraggedField } from './report-designer';
 import { LocaleProvider } from './i18n/core';
 
 const dataset: DatasetDefinition = {
@@ -42,6 +44,34 @@ const result: QueryResult = {
 afterEach(cleanup);
 
 describe('ReportTable', () => {
+  it('does not re-render when its parent re-renders with the same props, e.g. while a field is dragged', () => {
+    // Every render of ReportTable reads `result.columns`; count those reads.
+    let reads = 0;
+    const counted: QueryResult = { ...result };
+    Object.defineProperty(counted, 'columns', { get: () => { reads += 1; return result.columns; } });
+    const noop = () => {};
+    const noFormats: ReportColumnFormat[] = [];
+    let bump = () => {};
+    function Designer() {
+      const [, setTick] = useState(0);
+      bump = () => setTick(value => value + 1);
+      const dragged = useDraggedField();
+      return <div className={dragged ? 'dragging' : ''}>
+        <ReportTable result={counted} dataset={dataset} measures={measures} formats={noFormats} interactive onDropFieldAt={noop} onReorderColumn={noop} onRemoveColumn={noop} />
+      </div>;
+    }
+    render(<Designer />);
+    const afterFirstRender = reads;
+    expect(afterFirstRender).toBeGreaterThan(0);
+
+    act(() => setActiveDraggedField({ id: 'month', role: 'dimension' }));
+    act(() => bump());
+    act(() => setActiveDraggedField(null));
+
+    expect(reads).toBe(afterFirstRender);
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+  });
+
   it('renders selected formats, weighted subtotals and a grand total without helper columns', () => {
     render(<ReportTable
       result={result}

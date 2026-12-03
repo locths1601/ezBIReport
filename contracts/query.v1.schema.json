@@ -293,6 +293,14 @@
           }
         }
       }
+    },
+    "sourceCache": {
+      "description": "ADR-037: design-time cache of a stored-procedure dataset's result, honoured by POST /v1/query only. \"use\" answers from a result cached in the last 10 minutes or builds one; \"refresh\" builds a new one. Omitted: the query runs live. Ignored for views and tables and for sources without a cache; saved reports and dashboards cannot store it.",
+      "type": "string",
+      "enum": [
+        "use",
+        "refresh"
+      ]
     }
   },
   "required": [

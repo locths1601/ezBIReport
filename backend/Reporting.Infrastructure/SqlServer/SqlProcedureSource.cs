@@ -129,6 +129,10 @@ public static class SqlProcedureSource
         return (sql.ToString(), parameters);
     }
 
+    /// <summary>ADR-037: every captured column, in capture order, for the copy into the design-time cache.</summary>
+    public static CompiledSqlQuery CaptureDump(DatasetSourceInspection inspection) =>
+        new($"SELECT {string.Join(", ", inspection.Columns.Select(column => Quote(column.Name)))} FROM {TableName}", [], []);
+
     /// <summary>
     /// ADR-024: the approval's fixed values with a viewer's values put over them (names matched
     /// case-insensitively, declared spelling kept). Validation already checked the names and types.

@@ -128,7 +128,13 @@ const vi: Tours = {
 
 const TOURS: Record<DrpLocale, Tours> = { en, vi };
 
-export function toursFor(isAdmin: boolean, locale: DrpLocale = 'en'): Tour[] {
+export function toursFor(isAdmin: boolean, locale: DrpLocale = 'en', canManageData = true): Tour[] {
   const set = TOURS[locale];
-  return isAdmin ? [set.basics, set.view, set.build, set.data, set.admin] : [set.basics, set.view, set.build, set.data];
+  return [
+    set.basics,
+    set.view,
+    set.build,
+    ...(canManageData || isAdmin ? [set.data] : []),
+    ...(isAdmin ? [set.admin] : []),
+  ];
 }

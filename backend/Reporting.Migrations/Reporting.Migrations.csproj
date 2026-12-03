@@ -42,6 +42,8 @@
     <EmbeddedResource Include="../../database/migrations/017_delete_grants.down.sql" LogicalName="DRP.Metadata.017.down.sql" />
     <EmbeddedResource Include="../../database/migrations/018_approved_view_delete.sql" LogicalName="DRP.Metadata.018.sql" />
     <EmbeddedResource Include="../../database/migrations/018_approved_view_delete.down.sql" LogicalName="DRP.Metadata.018.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/019_procedure_cache.sql" LogicalName="DRP.Metadata.019.sql" />
+    <EmbeddedResource Include="../../database/migrations/019_procedure_cache.down.sql" LogicalName="DRP.Metadata.019.down.sql" />
     <EmbeddedResource Include="../../database/migrations/003_runtime_fingerprint_visibility.down.sql" LogicalName="DRP.Metadata.003.down.sql" />
     <EmbeddedResource Include="../../database/schema-fingerprint.sql" LogicalName="DRP.Metadata.Fingerprint.sql" />
     <EmbeddedResource Include="../../database/schema-fingerprint.v2.sql" LogicalName="DRP.Metadata.Fingerprint.002.sql" />

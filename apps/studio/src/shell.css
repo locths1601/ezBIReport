@@ -1,11 +1,12 @@
-html, body, #root { margin: 0; min-height: 100%; }
+html, body, #root { margin: 0; min-height: 100%; max-width: 100%; overflow-x: clip; }
 body { background: #fff; }
 
 .drp-auth-shell {
+  box-sizing: border-box;
   min-height: 100dvh;
   display: grid;
   align-items: center;
-  padding: 24px 16px;
+  padding: 20px 16px;
   background:
     radial-gradient(circle at 18% 12%, rgba(13, 148, 136, 0.06), transparent 42%),
     radial-gradient(circle at 82% 88%, rgba(15, 118, 110, 0.05), transparent 45%),
@@ -19,7 +20,6 @@ body { background: #fff; }
   padding: 28px 32px 26px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-top: 3px solid #0d9488;
   border-radius: 14px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
 }
@@ -96,7 +96,7 @@ body { background: #fff; }
 .drp-workspace-item:hover .drp-workspace-item-arrow { color: #0d9488; transform: translateX(2px); }
 .drp-workspace-item span { color: #52637a; font-size: 12.5px; }
 .drp-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.drp-workspace-switch select { min-width: 170px; height: 30px; padding: 3px 26px 3px 10px; font-size: 12.5px !important; }
+.drp-workspace-switch select { min-width: 196px; height: 30px; padding: 3px 28px 3px 10px; font-size: 12.5px !important; }
 .drp-studio-host[hidden] { display: none; }
 
 /* Platform shell brand pill */

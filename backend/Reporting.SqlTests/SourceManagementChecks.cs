@@ -57,7 +57,7 @@ internal sealed partial class SqlSuite
                 && (await authoring.GetViewAsync(tenantA, ApprovedA.ToString("D"), cancellationToken)).Id == ApprovedA.ToString("D"), "a Use grant opens the source and its approved objects");
             foreach (var manage in new Func<Task>[] {
                 async () => await service.UpdateAsync(tenantA, "source-a", new(DisplayName: "Nope"), cancellationToken),
-                async () => await service.ListViewCandidatesAsync(tenantA, "source-a", cancellationToken),
+                async () => await service.ListViewCandidatesAsync(tenantA, "source-a", null, cancellationToken),
                 async () => await service.RegisterViewAsync(tenantA, "source-a", new("reporting", "SourceCatalogUnbound", "Nope"), cancellationToken) })
                 await ExpectPlatformAsync(manage, 404, "a Use grant cannot edit the source or approve objects");
 

@@ -13,7 +13,7 @@ public static partial class DataSourceRules
     [GeneratedRegex("\\Aenv:DRP_IMPORT_[A-Z0-9_]{1,180}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ImportReferencePattern();
 
-    public static readonly string[] ReservedSchemas = ["sys", "INFORMATION_SCHEMA", "reporting_import", "drp", "guest"];
+    public static readonly string[] ReservedSchemas = ["sys", "INFORMATION_SCHEMA", "reporting_import", "reporting_cache", "drp", "guest"];
 
     public static PlatformException Hidden() => new(404, "not_found", "Resource not found.");
     public static PlatformException Invalid(string message) => new(400, "invalid_data_source", message);
@@ -84,6 +84,20 @@ public static partial class DataSourceRules
 
     public static bool IsSqlName(string? value) => value is { Length: >= 1 and <= 128 } && value == value.Trim() && !value.Any(char.IsControl);
 
+    /// <summary>Most objects per type a searched candidate list returns; the approval form asks the user to narrow the search beyond it.</summary>
+    public const int MaxCandidateSearchResults = 100;
+    public const int MaxCandidateSearchText = 128;
+
+    /// <summary>Validates a candidate search. The type is required; blank text means no text filter.</summary>
+    public static ViewCandidateSearch CandidateSearch(ViewCandidateSearchRequest? request)
+    {
+        if (request is null || !SourceObjectTypes.IsKnown(request.ObjectType)) throw Invalid("Choose views, tables or stored procedures.");
+        var trimmed = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        if (trimmed is not null && (trimmed.Length > MaxCandidateSearchText || trimmed.Any(char.IsControl)))
+            throw Invalid($"Search for at most {MaxCandidateSearchText} characters of an object name.");
+        return new(request.ObjectType, trimmed);
+    }
+
     [GeneratedRegex(@"\A@[A-Za-z_][A-Za-z0-9_]{0,126}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ParameterNamePattern();
     public const int MaxProcedureParameters = 20;
@@ -95,7 +109,7 @@ public static partial class DataSourceRules
     public static string ViewRegistration(RegisterApprovedViewRequest? request)
     {
         if (request is null || !IsSqlName(request.SchemaName) || !IsSqlName(request.ObjectName)) throw Invalid("Choose a view, table or stored procedure from the source.");
-        if (ReservedSchemas.Contains(request.SchemaName, StringComparer.OrdinalIgnoreCase)) throw Invalid("System, metadata and Excel snapshot schemas cannot be approved here.");
+        if (ReservedSchemas.Contains(request.SchemaName, StringComparer.OrdinalIgnoreCase)) throw Invalid("System, metadata, Excel snapshot and cache schemas cannot be approved here.");
         ApprovedViewName(request.Name);
         var type = request.ObjectType ?? SourceObjectTypes.View;
         if (!SourceObjectTypes.IsKnown(type)) throw Invalid("The object type must be view, table or procedure.");
@@ -154,6 +168,9 @@ public static partial class DataSourceRules
 }
 
 /// <summary>ADR-023: object types a dataset can read from. Wire values are lower case; metadata stores Pascal case.</summary>
+/// <summary>Filters for the candidate list (approval form): one object type and a part of the schema.object name.</summary>
+public sealed record ViewCandidateSearch(string ObjectType, string? Text);
+
 public static class SourceObjectTypes
 {
     public const string View = "view";

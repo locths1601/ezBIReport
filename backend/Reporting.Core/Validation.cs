@@ -52,6 +52,7 @@ public static partial class Validation
             Require(fields.TryGetValue(fieldId, out var sortField) && sortField.Sortable);
         }
         Parameters(q.Parameters, d);
+        Require(q.SourceCache is null or "use" or "refresh", "sourceCache must be use or refresh.");
     }
 
     /// <summary>One filter against a dataset version: a filterable field, a known operator and values of the field's type.</summary>
@@ -120,11 +121,14 @@ public static partial class Validation
         if (a.Kind == "report")
         {
             Require(a.SchemaVersion == 1 || a.SchemaVersion == 2);
-            Require(a.Page is not null && a.Page.Size == "A4" && a.Page.Orientation is "portrait" or "landscape" && a.Components is not null && a.Widgets is null && a.Pages is null && a.Filters is null);
+            Require(a.Page is not null && a.Page.Orientation is "portrait" or "landscape" && a.Components is not null && a.Widgets is null && a.Pages is null && a.Filters is null);
             if (a.SchemaVersion == 1)
-                Require(a.Page.MarginsMm is null && a.Page.Header is null && a.Page.Footer is null && a.Page.ShowPageNumber is null && a.Grouping is null && a.Formats is null);
+                Require(a.Page!.Size == "A4" && a.Page.WidthMm is null && a.Page.HeightMm is null
+                    && a.Page.MarginsMm is null && a.Page.Header is null && a.Page.Footer is null && a.Page.ShowPageNumber is null && a.Grouping is null && a.Formats is null);
             else
             {
+                // ADR-036: preset paper sizes, or a custom size with both dimensions.
+                Require(ReportPageGeometry.IsValidSize(a.Page!));
                 Require(a.Components!.Count == 1 && a.Formats is not null && a.Formats.Count <= 100);
                 Require(a.Page.MarginsMm is { TopMm: >= 5 and <= 40, RightMm: >= 5 and <= 40, BottomMm: >= 5 and <= 40, LeftMm: >= 5 and <= 40 });
                 Require(a.Page.Header is { Length: <= 200 } && a.Page.Footer is { Length: <= 200 } && a.Page.ShowPageNumber.HasValue);
@@ -187,7 +191,9 @@ public static partial class Validation
         var maxQueries = a.Kind == "dashboard" && a.SchemaVersion == 2 ? 60 : 20;
         Require(queries.Count >= 1 && queries.Count <= maxQueries && queries.Select(q => q.Item1).Distinct(StringComparer.Ordinal).Count() == queries.Count);
         // ADR-024: parameter values are chosen by each viewer at run time and are never stored in an artifact.
-        foreach (var (id, query) in queries) { Id(id); Require(query is not null); Require(query!.Parameters is null, "Saved reports and dashboards cannot store parameter values."); }
+        foreach (var (id, query) in queries) { Id(id); Require(query is not null); Require(query!.Parameters is null, "Saved reports and dashboards cannot store parameter values.");
+            // ADR-037: the design-time cache is a choice of the request, never of a saved artifact.
+            Require(query.SourceCache is null, "Saved reports and dashboards cannot store a source cache choice."); }
         if (a.Kind == "dashboard" && a.SchemaVersion == 2)
             foreach (var widget in a.AllWidgets) WidgetEncoding(widget);
         return queries;

@@ -41,7 +41,7 @@ internal sealed partial class SqlSuite
             var authoring = new SqlDatasetAuthoringService(metadataFactory, secrets, allowInsecureDevelopment: true);
             var executor = new SqlQueryExecutor(repository, repository, tenantConnections, new SqlDatasetSchemaInspector(metadataFactory, secrets, allowInsecureDevelopment: true));
 
-            var candidates = await admin.ListViewCandidatesAsync(tenantA, "source-a", cancellationToken);
+            var candidates = await admin.ListViewCandidatesAsync(tenantA, "source-a", null, cancellationToken);
             var procedure = candidates.SingleOrDefault(item => item.ObjectName == "usp_Headcount");
             Check(candidates.Any(item => item.ObjectName == "SourceObjectEmployees" && item.ObjectType == "table" && item.ColumnCount == 3)
                 && procedure is { ObjectType: "procedure", ColumnCount: 3 } && procedure.Parameters!.Single() == new ProcedureParameterInfo("@MinHeadcount", "integer")
@@ -82,6 +82,7 @@ internal sealed partial class SqlSuite
             Check(Convert.ToDecimal(together[0].Rows[0]["total"]) == 30m && together[1].Rows.Count == 2
                 && await databases.ScalarAsync<int>(databases.TenantAName, "SELECT COUNT(*) FROM dbo.SourceObjectSideEffects", cancellationToken) == 0,
                 "procedure queries sent together get their own results from one rolled-back run");
+            await CheckProcedureCacheAsync();
 
             await databases.ExecuteAsync(databases.TenantAName, """
                 ALTER PROCEDURE rpt.usp_Headcount @MinHeadcount int AS

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openMultiSelect, pickOption, selectedValue } from './ui/test-utils';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
-import type { ApprovedViewDetails, DatasetDraftResponse, DatasetDraftWrite, ExcelImportPreviewResponse, ExcelImportResponse } from '@drp/contracts';
+import type { AdminApiClient, AdminGroup, AdminGroupWrite, AdminUpdateApiClientRequest, AdminUpdateUserRequest, AdminUser, ApprovedViewDetails, DatasetDraftResponse, DatasetDraftWrite, ExcelImportPreviewResponse, ExcelImportResponse } from '@drp/contracts';
 import { DatasetManager } from './dataset-manager';
 import { LocaleProvider } from './i18n/core';
 
@@ -359,5 +359,210 @@ describe('DatasetManager list and field table', () => {
     expect(await screen.findByRole('heading', { name: 'Nhập workbook .xlsx' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Kiểm tra workbook' })).toBeTruthy();
     expect(screen.getByLabelText('Dòng tiêu đề')).toBeTruthy();
+  });
+
+  it('uses a non-sticky row action cell on the dataset list and filters included/excluded fields in the editor', async () => {
+    const existing = {
+      id: 'draft-1', revision: 2, status: 'Published' as const, publishedVersion: 1,
+      draft: { datasetId: 'sales.orders', approvedViewId: viewId, name: 'Sales', description: '', grain: 'One row', fields: [{ sourceFieldId: 'c1', id: 'region', label: 'Region', role: 'dimension' as const, allowedAggregations: [], filterable: true, sortable: true }] },
+    };
+    const client = mockClient({ listDatasetDrafts: vi.fn().mockResolvedValue([existing]), getDatasetDraft: vi.fn().mockResolvedValue(existing) });
+    render(<DatasetManager client={client} />);
+    const deleteBtn = await screen.findByRole('button', { name: 'Delete dataset sales.orders' });
+    const cell = deleteBtn.closest('td');
+    expect(cell?.classList.contains('drp-dsm-row-actions')).toBe(true);
+    expect(cell?.classList.contains('drp-dsm-actions')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /Sales/ }));
+    expect(await screen.findByLabelText('Include Region')).toBeTruthy();
+    expect(screen.getByLabelText('Include Revenue')).toBeTruthy();
+    await pickOption('Show fields', { value: 'included' });
+    expect(screen.getByLabelText('Include Region')).toBeTruthy();
+    expect(screen.queryByLabelText('Include Revenue')).toBeNull();
+    await pickOption('Show fields', { value: 'excluded' });
+    expect(screen.queryByLabelText('Include Region')).toBeNull();
+    expect(screen.getByLabelText('Include Revenue')).toBeTruthy();
+  });
+});
+
+describe('DatasetManager integrated access permissions', () => {
+  const adminUser: AdminUser = {
+    id: '11111111-1111-1111-1111-111111111111', loginName: 'admin@ezhr.vn', displayName: 'Admin User', email: 'admin@ezhr.vn',
+    enabled: true, locked: false, mustChangePassword: false, lastSignInAt: null, isAdmin: true, canCreateReports: true,
+    author: { discover: true, manage: true, publish: true, manageSources: true },
+    datasets: [{ datasetId: 'other.ds', canRead: true, canQuery: true }], artifacts: [],
+    role: 'admin', groups: [], effective: { isAdmin: true, canCreateReports: true, author: { discover: true, manage: true, publish: true, manageSources: true }, datasets: [], artifacts: [] },
+    accountShared: true,
+  };
+  const creatorUser: AdminUser = {
+    id: '22222222-2222-2222-2222-222222222222', loginName: 'minh.tran', displayName: 'Minh Tran', email: null,
+    enabled: true, locked: false, mustChangePassword: false, lastSignInAt: null, isAdmin: false, canCreateReports: true,
+    author: { discover: false, manage: false, publish: false, manageSources: false },
+    datasets: [], artifacts: [],
+    role: 'custom', groups: [], effective: { isAdmin: false, canCreateReports: true, author: { discover: false, manage: false, publish: false, manageSources: false }, datasets: [], artifacts: [] },
+    accountShared: false,
+  };
+  const analystsGroup: AdminGroup = {
+    id: '33333333-3333-3333-3333-333333333333', name: 'HR Analysts', description: 'People analytics team', role: 'reportCreator', enabled: true,
+    members: [{ userId: creatorUser.id, loginName: creatorUser.loginName, displayName: creatorUser.displayName }],
+    datasets: [], artifacts: [], sources: [{ alias: 'hr', access: 'use' }],
+  };
+  const erpClient: AdminApiClient = {
+    id: 'client-1', name: 'ERP Sync', enabled: true, expired: false, scopes: ['datasets:read', 'datasets:query'],
+    expiresAt: null, createdAt: '2026-01-01T00:00:00Z', secretRotatedAt: '2026-01-01T00:00:00Z', lastUsedAt: null,
+    datasets: [], artifacts: [],
+  };
+
+  function accessClient(overrides: Record<string, unknown> = {}) {
+    let groups: AdminGroup[] = [{ ...analystsGroup, datasets: [...analystsGroup.datasets] }];
+    let users: AdminUser[] = [{ ...adminUser, datasets: [...adminUser.datasets] }, { ...creatorUser, datasets: [...creatorUser.datasets] }];
+    let clients: AdminApiClient[] = [{ ...erpClient, datasets: [...erpClient.datasets] }];
+    return mockClient({
+      listGroups: vi.fn().mockImplementation(async () => groups),
+      listUsers: vi.fn().mockImplementation(async () => users),
+      listApiClients: vi.fn().mockImplementation(async () => clients),
+      updateGroup: vi.fn().mockImplementation(async (id: string, body: AdminGroupWrite) => {
+        const existing = groups.find(item => item.id === id)!;
+        const updated: AdminGroup = { ...existing, name: body.name, description: body.description ?? null, role: body.role, enabled: body.enabled, datasets: body.datasets, artifacts: body.artifacts, sources: body.sources };
+        groups = groups.map(item => item.id === id ? updated : item);
+        return updated;
+      }),
+      updateUser: vi.fn().mockImplementation(async (id: string, body: AdminUpdateUserRequest) => {
+        const existing = users.find(item => item.id === id)!;
+        const updated: AdminUser = { ...existing, datasets: body.datasets, artifacts: body.artifacts };
+        users = users.map(item => item.id === id ? updated : item);
+        return updated;
+      }),
+      updateApiClient: vi.fn().mockImplementation(async (id: string, body: AdminUpdateApiClientRequest) => {
+        const existing = clients.find(item => item.id === id)!;
+        const updated: AdminApiClient = { ...existing, datasets: body.datasets, artifacts: body.artifacts };
+        clients = clients.map(item => item.id === id ? updated : item);
+        return updated;
+      }),
+      ...overrides,
+    });
+  }
+
+  it('applies chosen permissions automatically across save and publish and preserves existing user/group grants', async () => {
+    const client = accessClient();
+    render(<DatasetManager client={client} currentUserId={adminUser.id} />);
+    await chooseApprovedView();
+    expect(await screen.findByRole('heading', { name: 'Access permissions' })).toBeTruthy();
+    // Brand-new unsaved draft explains permissions apply on Save and shows section quick-jump nav.
+    expect(screen.getByText('Permissions chosen here will be saved automatically when you save this dataset draft.')).toBeTruthy();
+    const jumpNav = screen.getByRole('navigation', { name: 'Jump to section' });
+    expect(within(jumpNav).getByRole('button', { name: 'Details' })).toBeTruthy();
+    expect(within(jumpNav).getByRole('button', { name: 'Fields (2/2)' })).toBeTruthy();
+    expect(within(jumpNav).getByRole('button', { name: 'Access (0)' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Dataset ID'), { target: { value: 'sales.orders' } });
+    fireEvent.change(screen.getByLabelText('Business grain'), { target: { value: 'One row per order' } });
+    // Active next step (Save dataset draft) is highlighted as the primary action.
+    expect(button('Save dataset draft').classList.contains('drp-button-primary')).toBe(true);
+    // Grant group before first save; checking "can use" implies "can see".
+    fireEvent.click(screen.getByLabelText('HR Analysts: can use this dataset in reports'));
+    expect((screen.getByLabelText('HR Analysts: can see this dataset') as HTMLInputElement).checked).toBe(true);
+
+    // Switching to People immediately shows group-inherited access on members of HR Analysts.
+    fireEvent.click(screen.getByRole('tab', { name: /People/ }));
+    expect(screen.getByText('Via group: HR Analysts')).toBeTruthy();
+
+    // Save draft creates the dataset and persists the group grant in one flow.
+    fireEvent.click(button('Save dataset draft'));
+    expect(await screen.findByText('Draft saved and updated access for 1 entry.')).toBeTruthy();
+    expect(client.updateGroup).toHaveBeenCalledWith(analystsGroup.id, expect.objectContaining({
+      datasets: [{ datasetId: 'sales.orders', canRead: true, canQuery: true }],
+      sources: [{ alias: 'hr', access: 'use' }],
+    }), expect.any(AbortSignal));
+
+    // Validate, then add a direct user grant right before Publish — Publish does NOT require re-validating and applies the grant.
+    expect(button('Validate dataset').classList.contains('drp-button-primary')).toBe(true);
+    fireEvent.click(button('Validate dataset'));
+    expect(await screen.findByText('Validation passed. This unchanged draft is ready to publish.')).toBeTruthy();
+    expect(button('Publish dataset').classList.contains('drp-button-primary')).toBe(true);
+    fireEvent.click(screen.getByLabelText('Minh Tran: can use this dataset in reports'));
+    expect(button('Publish dataset').disabled).toBe(false);
+    fireEvent.click(button('Publish dataset'));
+    expect(await screen.findByText('Published dataset version 1 and updated access for 1 entry.')).toBeTruthy();
+    // Legacy custom role stays omitted so server flags are preserved intact.
+    const userPayload = vi.mocked(client.updateUser).mock.calls[0]![1];
+    expect(userPayload.role).toBeUndefined();
+    expect(userPayload.datasets).toEqual([{ datasetId: 'sales.orders', canRead: true, canQuery: true }]);
+    expect(screen.getByRole('list', { name: 'Publishing steps' }).textContent).toContain('Grant access (done)');
+  });
+
+  it('allows managing access directly on a published dataset with one-click Grant to me and API clients', async () => {
+    const published = response(savedDraft, 3, 'Published');
+    const client = accessClient({
+      listDatasetDrafts: vi.fn().mockResolvedValue([published]),
+      getDatasetDraft: vi.fn().mockResolvedValue(published),
+    });
+    render(<DatasetManager client={client} currentUserId={adminUser.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Saved dataset/ }));
+    expect(await screen.findByText('No one has access to this published dataset yet.')).toBeTruthy();
+
+    // One-click Grant to me grants the signed-in shared-account admin while keeping existing dataset grants.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Grant to me' })[0]!);
+    // Also grant the API client on the API clients tab.
+    fireEvent.click(screen.getByRole('tab', { name: /API clients/ }));
+    fireEvent.click(screen.getByLabelText('ERP Sync: can use this dataset in reports'));
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save access (2)' })[0]!);
+    expect(await screen.findByText('Updated access permissions for 2 entries.')).toBeTruthy();
+    const adminPayload = vi.mocked(client.updateUser).mock.calls[0]![1];
+    expect(adminPayload.displayName).toBe('Admin User');
+    expect(adminPayload.email).toBe('admin@ezhr.vn');
+    expect(adminPayload.datasets).toEqual([
+      { datasetId: 'other.ds', canRead: true, canQuery: true },
+      { datasetId: 'sales.orders', canRead: true, canQuery: true },
+    ]);
+    expect(client.updateApiClient).toHaveBeenCalledWith('client-1', expect.objectContaining({
+      datasets: [{ datasetId: 'sales.orders', canRead: true, canQuery: true }],
+    }), expect.any(AbortSignal));
+    expect(screen.queryByText('No one has access to this published dataset yet.')).toBeNull();
+  });
+
+  it('handles non-admin 403 on access endpoints without blocking dataset authoring', async () => {
+    const published = response(savedDraft, 3, 'Published');
+    const client = mockClient({
+      listDatasetDrafts: vi.fn().mockResolvedValue([published]),
+      getDatasetDraft: vi.fn().mockResolvedValue(published),
+      listGroups: vi.fn().mockRejectedValue(new ReportingError(403, 'forbidden', 'Only workspace administrators can manage users.')),
+      listUsers: vi.fn().mockRejectedValue(new ReportingError(403, 'forbidden', 'Only workspace administrators can manage users.')),
+    });
+    render(<DatasetManager client={client} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Saved dataset/ }));
+    expect(await screen.findByText('Dataset access is managed by a workspace administrator under Users and access.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create next version' })).toBeTruthy();
+  });
+
+  it('keeps successful group grants applied when a subsequent user update fails', async () => {
+    const published = response(savedDraft, 3, 'Published');
+    const client = accessClient({
+      listDatasetDrafts: vi.fn().mockResolvedValue([published]),
+      getDatasetDraft: vi.fn().mockResolvedValue(published),
+      updateUser: vi.fn().mockRejectedValue(new ReportingError(503, 'metadata_unavailable', 'Try again later.')),
+    });
+    render(<DatasetManager client={client} currentUserId={adminUser.id} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Saved dataset/ }));
+    expect(await screen.findByLabelText('HR Analysts: can use this dataset in reports')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('HR Analysts: can use this dataset in reports'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Grant to me' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Save access (2)' })[0]!);
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    // Group succeeded so only the 1 failed user change remains pending.
+    expect(screen.getAllByRole('button', { name: 'Save access (1)' }).length).toBeGreaterThan(0);
+  });
+
+  it('opens an existing dataset directly when navigated via initialDataset', async () => {
+    const published = response(savedDraft, 3, 'Published');
+    const client = mockClient({
+      listDatasetDrafts: vi.fn().mockResolvedValue([published]),
+      getDatasetDraft: vi.fn().mockResolvedValue(published),
+    });
+    render(<DatasetManager client={client} initialDataset={{ draftId: published.id, datasetId: savedDraft.datasetId }} />);
+    expect(await screen.findByRole('heading', { name: 'Saved dataset' })).toBeTruthy();
+    expect(client.getDatasetDraft).toHaveBeenCalledWith(published.id, expect.any(AbortSignal));
   });
 });

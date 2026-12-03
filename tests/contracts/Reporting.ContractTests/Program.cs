@@ -36,6 +36,7 @@ var fixtures = new Dictionary<string, Type>
     ["admin-group"] = typeof(AdminGroup),
     ["admin-group-write"] = typeof(AdminGroupWrite),
     ["admin-register-view"] = typeof(RegisterApprovedViewRequest),
+    ["admin-view-candidate-search"] = typeof(ViewCandidateSearchRequest),
     ["auth-login"] = typeof(AuthLoginRequest),
     ["auth-session"] = typeof(AuthSession),
     ["auth-token-request"] = typeof(AuthTokenRequest),
@@ -97,6 +98,8 @@ Reject<AdminGroupWrite>("{\"name\":\"HR\",\"role\":\"viewer\",\"enabled\":true,\
 if (JsonSerializer.Serialize(new UpdateDataSourceRequest(Enabled: false), options) != "{\"enabled\":false}") throw new Exception("Omitted edit fields must stay omitted.");
 checks++;
 Reject<RegisterApprovedViewRequest>("{\"schemaName\":\"reporting\",\"objectName\":\"v_sales\",\"name\":\"Sales\",\"sql\":\"SELECT 1\"}");
+Reject<ViewCandidateSearchRequest>("{\"objectType\":\"view\",\"search\":\"x\",\"schemaName\":\"dbo\"}");
+Reject<ViewCandidateSearchRequest>("{\"search\":\"x\"}");
 Reject<RegisterApprovedViewRequest>("{\"schemaName\":\"dbo\",\"objectName\":\"usp_x\",\"name\":\"X\",\"objectType\":\"procedure\",\"parameters\":[{\"name\":\"@a\",\"value\":\"1\",\"sqlType\":\"int\"}]}");
 var registration = JsonSerializer.Deserialize<RegisterDataSourceRequest>("{\"alias\":\"sales\",\"secretReference\":\"env:DRP_SOURCE_SALES\"}", options)!;
 if (registration.ImportSecretReference is not null || JsonSerializer.Serialize(registration, options).Contains("importSecretReference"))

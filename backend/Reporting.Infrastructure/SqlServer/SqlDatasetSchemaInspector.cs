@@ -214,6 +214,10 @@ public sealed class SqlDatasetSchemaInspector(SqlMetadataConnectionFactory facto
         _ => null
     };
 
+    /// <summary>Every SQL type <see cref="LogicalType"/> maps, for queries that must filter by it on the server.</summary>
+    public static readonly IReadOnlyList<string> ParameterSqlTypes =
+        ["varchar", "char", "nchar", "nvarchar", "tinyint", "smallint", "int", "bigint", "decimal", "numeric", "money", "smallmoney", "date"];
+
     public byte[] ComputeHash(Guid approvedViewId, string appId, DatasetSource source,
         DatasetSourceInspection inspection, DatasetDraftWrite draft)
     {

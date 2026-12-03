@@ -81,7 +81,7 @@ DRP always runs against SQL Server. Set it up once per environment:
    ```powershell
    $env:DRP_METADATA_CONNECTION_STRING="Server=localhost;Database=DRP_Metadata;User Id=drp_admin;Password=YourPassword!;Encrypt=True;"
    ```
-3. Apply explicit transactional migrations (001–016):
+3. Apply explicit transactional migrations (001–019):
    ```powershell
    dotnet run --project backend/Reporting.Migrations -- apply
    ```
@@ -145,6 +145,7 @@ Copy [`backend/Reporting.Api/connections.example.json`](../backend/Reporting.Api
   ```
   A Data Engineer with `CanManageSources = 1` in `drp.DatasetAuthorPermissions` (migration 008) then registers the alias, tests it and approves views in the UI.
 - `DRP_SOURCE_*` / `DRP_IMPORT_*` names are referenced from `drp.TenantDataSources` as `env:DRP_SOURCE_...`. Tenant databases need the approved views and, for Excel import, a `reporting_import` schema and the reader role (`ExcelImport__ReaderRole`, default `drp_query_reader`).
+- **Procedure result cache (ADR-037, optional):** for faster design on stored-procedure datasets, the tenant DBA runs `database/tenant/reporting_cache.sql` (set `@Writer` to the Excel import writer's database user) and the source needs an Excel import writer (`env:DRP_IMPORT_*`). `ProcedureCache:Enabled` (default `true`) switches the API side off. Without the script a source simply keeps running procedures live.
 - **Metadata roles:** a user that runs Data Engineer authoring or Excel import needs both `drp_runtime` and `drp_dataset_author`. Migration 007 grants the INSERTs Excel import needs. See [METADATA.md](METADATA.md) "Runtime permissions".
 
 ---

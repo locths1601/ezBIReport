@@ -18,7 +18,7 @@ def validate(name, value):
 
 class ContractTests(unittest.TestCase):
     def test_schemas_are_valid(self):
-        self.assertEqual(75, len(SCHEMAS))
+        self.assertEqual(76, len(SCHEMAS))
         for schema in SCHEMAS.values():
             with self.subTest(schema=schema['$id']):
                 Draft202012Validator.check_schema(schema)
@@ -201,6 +201,21 @@ class ContractTests(unittest.TestCase):
             with self.subTest(created=bad), self.assertRaises(ValidationError):
                 validate('admin-created-public-link', bad)
 
+    def test_procedure_result_cache(self):
+        """ADR-037: a design query may ask for the procedure result cache; a cached result says when the procedure ran."""
+        query = json.loads((ROOT / 'examples' / 'query.json').read_text(encoding='utf8'))
+        result = json.loads((ROOT / 'examples' / 'query-result.json').read_text(encoding='utf8'))
+        for mode in ['use', 'refresh']:
+            validate('query', {**query, 'sourceCache': mode})
+        validate('query-result', {**result, 'dataAsOf': '2026-12-04T03:32:00+00:00'})
+        validate('query-result', {**result, 'dataAsOf': '2026-12-04T03:32:00.123Z'})
+        for bad in [{**query, 'sourceCache': 'live'}, {**query, 'sourceCache': 'USE'}, {**query, 'sourceCache': True}, {**query, 'sourceCache': None}]:
+            with self.subTest(query=bad), self.assertRaises(ValidationError):
+                validate('query', bad)
+        for bad in [{**result, 'dataAsOf': 1733283120}, {**result, 'dataAsOf': None}, {**result, 'dataAsOf': 'x' * 41}, {**result, 'cachedTable': 't_' + '0' * 32}]:
+            with self.subTest(result=bad), self.assertRaises(ValidationError):
+                validate('query-result', bad)
+
     def test_runtime_parameters(self):
         """ADR-024: viewer-chosen procedure parameter values and the dataset parameters that allow them."""
         query = json.loads((ROOT / 'examples' / 'query.json').read_text(encoding='utf8'))
@@ -276,6 +291,37 @@ class ContractTests(unittest.TestCase):
     def test_report_v2_accepts_page_grouping_and_currency_format(self):
         report = json.loads((ROOT / 'examples' / 'report-v2.json').read_text())
         validate('artifact', report)
+
+    def test_report_v2_page_sizes(self):
+        # ADR-036: preset paper sizes, and a custom size that must carry its dimensions.
+        report = json.loads((ROOT / 'examples' / 'report-v2.json').read_text())
+        validator = Draft202012Validator(SCHEMAS['artifact'], registry=REGISTRY)
+        for size in ('A3', 'A4', 'A5', 'Letter', 'Legal'):
+            with self.subTest(size=size):
+                good = copy.deepcopy(report)
+                good['page']['size'] = size
+                self.assertFalse(list(validator.iter_errors(good)))
+        custom = copy.deepcopy(report)
+        custom['page'].update(size='custom', widthMm=200, heightMm=300)
+        self.assertFalse(list(validator.iter_errors(custom)))
+        bad_pages = [
+            {'size': 'B5'},
+            {'size': 'custom'},
+            {'size': 'custom', 'widthMm': 200},
+            {'size': 'custom', 'widthMm': 99, 'heightMm': 300},
+            {'size': 'custom', 'widthMm': 200, 'heightMm': 601},
+            {'size': 'custom', 'widthMm': 200.5, 'heightMm': 300},
+            {'size': 'A4', 'widthMm': 210, 'heightMm': 297},
+            {'size': 'Letter', 'heightMm': 279},
+        ]
+        for patch in bad_pages:
+            with self.subTest(page=patch):
+                bad = copy.deepcopy(report)
+                bad['page'].update(patch)
+                self.assertTrue(list(validator.iter_errors(bad)))
+        v1 = json.loads((ROOT / 'examples' / 'report.json').read_text())
+        v1['page']['size'] = 'Letter'
+        self.assertTrue(list(validator.iter_errors(v1)), 'report v1 stays A4 only')
 
     def test_report_v2_rejects_invalid_page_grouping_and_currency(self):
         report = json.loads((ROOT / 'examples' / 'report-v2.json').read_text())

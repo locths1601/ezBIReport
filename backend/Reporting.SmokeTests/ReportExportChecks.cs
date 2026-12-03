@@ -93,6 +93,18 @@ internal static class ReportExportChecks
         Check(paginatedText.Split("/Type /Page /Parent", StringSplitOptions.None).Length - 1 > 1,
             "PDF golden data paginates onto multiple A4 pages");
 
+        // ADR-036: the paper size reaches both files.
+        var letter = definition with { Page = definition.Page! with { Size = "Letter", Orientation = "portrait" } };
+        var letterPdf = Encoding.Latin1.GetString(renderer.Render(new(letter, document.Tables), "pdf").Content);
+        using (var letterBook = new XLWorkbook(new MemoryStream(renderer.Render(new(letter, document.Tables), "xlsx").Content)))
+            Check(letterPdf.Contains("/MediaBox [0 0 612 792]", StringComparison.Ordinal)
+                && letterBook.Worksheet("sales-table").PageSetup.PaperSize == XLPaperSize.LetterPaper,
+                "Letter portrait sets a 612×792 pt PDF page and Letter paper in Excel");
+        var custom = definition with { Page = definition.Page! with { Size = "custom", WidthMm = 200, HeightMm = 300, Orientation = "landscape" } };
+        var customPdf = Encoding.Latin1.GetString(renderer.Render(new(custom, document.Tables), "pdf").Content);
+        Check(customPdf.Contains("/MediaBox [0 0 850.39 566.93]", StringComparison.Ordinal),
+            "a custom landscape page swaps its width and height in the PDF");
+
         var tracking = new TrackingRenderer();
         var service = new ReportExportService(tracking);
         try

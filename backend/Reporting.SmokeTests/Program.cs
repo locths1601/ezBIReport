@@ -32,6 +32,7 @@ checks += await EmbedChecks.RunAsync();
 checks += CorsChecks.Run();
 checks += await PlatformChecks.RunAsync();
 checks += SourceObjectChecks.Run();
+checks += ProcedureCacheChecks.Run();
 checks += SourceManagementChecks.Run();
 checks += ApprovedViewChecks.Run();
 checks += RoleChecks.Run();
@@ -114,6 +115,14 @@ var reportV2 = new ArtifactDefinition(2, "report", "Sales by region",
 Validation.Queries(reportV2);
 Validation.Query(reportQuery, reportDataset);
 Validation.ReportConfiguration(reportV2, reportDataset);
+// ADR-037: a query may ask for the design-time procedure cache; a saved artifact never stores that choice.
+Validation.Query(reportQuery with { SourceCache = "use" }, reportDataset);
+Validation.Query(reportQuery with { SourceCache = "refresh" }, reportDataset);
+Check(IsInvalid(() => Validation.Query(reportQuery with { SourceCache = "USE" }, reportDataset))
+    && IsInvalid(() => Validation.Query(reportQuery with { SourceCache = "live" }, reportDataset))
+    && IsInvalid(() => Validation.Query(reportQuery with { SourceCache = "" }, reportDataset))
+    && IsInvalid(() => Validation.Queries(reportV2 with { Components = [new("sales-table", "table", reportQuery with { SourceCache = "use" })] })),
+    "procedure cache: sourceCache accepts only use or refresh, and saved reports cannot store it");
 Check(true, "report v2 accepts a valid grouped table with page and currency settings");
 var reportJson = JsonSerializer.Serialize(reportV2, ContractJson.CreateOptions());
 var reportRoundTrip = JsonSerializer.Deserialize<ArtifactDefinition>(reportJson, ContractJson.CreateOptions());
@@ -124,6 +133,23 @@ Check(IsInvalid(() => Validation.ReportConfiguration(reportV2 with
 {
     Grouping = new("revenue", true, true)
 }, reportDataset)), "report v2 rejects a group field that is not a selected dimension");
+// ADR-036: paper sizes.
+foreach (var size in new[] { "A3", "A4", "A5", "Letter", "Legal" })
+    Validation.Queries(reportV2 with { Page = reportV2.Page! with { Size = size } });
+var customPage = reportV2 with { Page = reportV2.Page! with { Size = "custom", WidthMm = 200, HeightMm = 300 } };
+Validation.Queries(customPage);
+var customJson = JsonSerializer.Serialize(customPage, ContractJson.CreateOptions());
+var customRoundTrip = JsonSerializer.Deserialize<ArtifactDefinition>(customJson, ContractJson.CreateOptions());
+Check(customRoundTrip?.Page is { Size: "custom", WidthMm: 200, HeightMm: 300 }
+    && !reportJson.Contains("\"widthMm\"", StringComparison.Ordinal),
+    "report v2 accepts preset and custom paper sizes; custom dimensions round-trip and presets omit them");
+Check(IsInvalid(() => Validation.Queries(reportV2 with { Page = reportV2.Page! with { Size = "B5" } }))
+    && IsInvalid(() => Validation.Queries(reportV2 with { Page = reportV2.Page! with { Size = "custom", WidthMm = 200 } }))
+    && IsInvalid(() => Validation.Queries(reportV2 with { Page = reportV2.Page! with { Size = "custom", WidthMm = 99, HeightMm = 300 } }))
+    && IsInvalid(() => Validation.Queries(reportV2 with { Page = reportV2.Page! with { Size = "custom", WidthMm = 200, HeightMm = 601 } }))
+    && IsInvalid(() => Validation.Queries(reportV2 with { Page = reportV2.Page! with { WidthMm = 210, HeightMm = 297 } }))
+    && IsInvalid(() => Validation.Queries(reportV2 with { SchemaVersion = 1, Page = new("Letter", "portrait"), Grouping = null, Formats = null })),
+    "report pages reject unknown sizes, incomplete or out-of-range custom sizes, dimensions on presets and non-A4 report v1");
 // Dashboard v2 (ADR-018): pages, field-well encoding and type rules.
 var v2Root = Directory.GetCurrentDirectory();
 while (!File.Exists(Path.Combine(v2Root, "examples", "dashboard-v2.json")) && Directory.GetParent(v2Root) is { } v2Parent) v2Root = v2Parent.FullName;

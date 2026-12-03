@@ -5,6 +5,7 @@ import type { Aggregation, ApprovedViewDetails, ApprovedViewSummary, DatasetDraf
 import { ErrorNotice, Loading } from './shared';
 import { ExcelSnapshotImporter } from './excel-snapshot-importer';
 import { DeleteDialog } from './delete-dialog';
+import { DatasetAccessPanel, useDatasetAccess } from './dataset-access-panel';
 import { useReportingClient } from './context';
 import { useI18n, useT, type MessageKey, type Translate } from './i18n/core';
 import { datasetManagerMessages } from './i18n/messages/datasetManager';
@@ -14,11 +15,20 @@ export interface DatasetManagerProps {
   onPublished?: (datasetId: string, version: number) => void;
   /** Approved view to start a new draft from, for example one chosen on the Data sources page. */
   initialApprovedViewId?: string;
+  /** Existing dataset or draft to open immediately, for example when clicked from an approved object on Data sources. */
+  initialDataset?: { draftId?: string | null; datasetId: string };
   /**
    * ADR-034: offer the permanent Delete action on a dataset. Hiding it is a convenience only;
    * the server rechecks the dataset-author and administrator rules on every call.
    */
   allowDelete?: boolean;
+  /**
+   * Show the integrated Access permissions step inside the dataset editor (Workspace Admin only;
+   * the server rechecks administrator rights on every grant update). Omit to auto-detect.
+   */
+  allowAccess?: boolean;
+  /** Signed-in administrator's user ID, used to highlight "(You)" and offer one-click "Grant to me". */
+  currentUserId?: string;
 }
 const emptyDraft = (): DatasetDraftWrite => ({ datasetId: '', approvedViewId: '', name: '', description: '', grain: '', fields: [] });
 const fingerprint = (draft: DatasetDraftWrite) => JSON.stringify(draft);
@@ -67,7 +77,7 @@ type ListFilter = 'all' | 'published' | 'working' | 'unpublished';
 const LIST_FILTERS: { value: ListFilter; label: Key }[] = [{ value: 'all', label: 'filter.all' }, { value: 'published', label: 'filter.published' }, { value: 'working', label: 'filter.working' }, { value: 'unpublished', label: 'filter.unpublished' }];
 
 /** Curates metadata only. Physical sources and inferred types remain controlled by the server. */
-export function DatasetManager({ client: propClient, onPublished, initialApprovedViewId, allowDelete = true }: DatasetManagerProps) {
+export function DatasetManager({ client: propClient, onPublished, initialApprovedViewId, initialDataset, allowDelete = true, allowAccess, currentUserId }: DatasetManagerProps) {
   const client = useReportingClient(propClient);
   const t = useT(datasetManagerMessages);
   const { formatNumber } = useI18n();
@@ -87,6 +97,7 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   const [blocked, setBlocked] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [pendingView, setPendingView] = useState<string | null>(null);
+  const [pendingDraftId, setPendingDraftId] = useState<string | null>(null);
   /** Excel import is a separate way to start a dataset; it stays folded until asked for. */
   const [showExcel, setShowExcel] = useState(false);
   /** The list of datasets, or the editor of one dataset version. */
@@ -94,6 +105,7 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   const [search, setSearch] = useState('');
   const [listFilter, setListFilter] = useState<ListFilter>('all');
   const [fieldSearch, setFieldSearch] = useState('');
+  const [fieldFilter, setFieldFilter] = useState<'all' | 'included' | 'excluded'>('all');
   /** Leaving the editor with unsaved changes waits here until the person confirms. */
   const [leaving, setLeaving] = useState<{ label: string; go: () => void } | null>(null);
   /** The dataset waiting in the permanent-delete confirmation (ADR-034 D4). */
@@ -101,6 +113,8 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   const generation = useRef(0);
   const selection = useRef<AbortController | null>(null);
   const mutation = useRef<AbortController | null>(null);
+  const activeDatasetId = saved?.draft.datasetId ?? draft.datasetId.trim();
+  const access = useDatasetAccess({ client, datasetId: activeDatasetId, enabled: allowAccess, active: mode === 'editor' && !blocked });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,6 +126,12 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
       if (controller.signal.aborted) return;
       setViews(approved); setDrafts(existing);
       if (initialApprovedViewId && approved.some(item => item.id === initialApprovedViewId)) { setPendingView(initialApprovedViewId); setMode('editor'); }
+      else if (initialDataset) {
+        const direct = initialDataset.draftId ? existing.find(item => item.id === initialDataset.draftId) : undefined;
+        const byDataset = direct ?? groupDrafts(existing).find(item => item.datasetId.toLowerCase() === initialDataset.datasetId.trim().toLowerCase())?.open;
+        if (byDataset) { setPendingDraftId(byDataset.id); setMode('editor'); }
+        else if (!existing.length) setMode('editor');
+      }
       // With nothing to list, the page opens on a new dataset.
       else if (!existing.length) setMode('editor');
     }).catch(reason => { if (!controller.signal.aborted) { setError(reason); setBlocked(true); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -119,14 +139,15 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   }, [client, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!pendingView || loading) return;
-    setPendingView(null);
-    void chooseView(pendingView);
+    if (loading) return;
+    if (pendingView) { setPendingView(null); void chooseView(pendingView); return; }
+    if (pendingDraftId) { setPendingDraftId(null); void openDraft(pendingDraftId); }
   });
 
   function beginSelection() {
     generation.current += 1; selection.current?.abort(); mutation.current?.abort(); mutation.current = null;
     const controller = new AbortController(); selection.current = controller;
+    access.discard();
     setBusy(null); setError(null); setNotice(''); setConflict(false); setLoadingSelection(true); setView(null); setSaved(null); setDraft(emptyDraft()); setFieldSearch('');
     return { controller, current: generation.current };
   }
@@ -200,20 +221,48 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
       if (current !== generation.current || controller.signal.aborted) return;
       setSaved(response); setDraft(response.draft); setConflict(false);
       setDrafts(items => [response, ...items.filter(item => item.id !== response.id)]);
-      setNotice(action === 'publish' ? t('notice.published', { version: String(response.publishedVersion) }) : action === 'validate' ? t('notice.validated') : t('notice.saved'));
+      let accessSaved = 0;
+      if (access.dirty) {
+        const outcome = await access.savePending(response.draft.datasetId, controller.signal);
+        if (current !== generation.current || controller.signal.aborted) return;
+        accessSaved = outcome.saved;
+      }
+      setNotice(action === 'publish'
+        ? (accessSaved > 0 ? t('notice.publishedWithAccess', { version: String(response.publishedVersion), count: accessSaved }) : t('notice.published', { version: String(response.publishedVersion) }))
+        : action === 'validate'
+          ? (accessSaved > 0 ? t('notice.validatedWithAccess', { count: accessSaved }) : t('notice.validated'))
+          : (accessSaved > 0 ? t('notice.savedWithAccess', { count: accessSaved }) : t('notice.saved')));
       if (action === 'publish' && response.publishedVersion !== null) onPublished?.(response.draft.datasetId, response.publishedVersion);
     } catch (reason) { if (current === generation.current && !controller.signal.aborted) handleFailure(reason); }
     finally { if (mutation.current === controller) mutation.current = null; if (current === generation.current && !controller.signal.aborted) setBusy(null); }
   }
 
+  async function saveAccessOnly() {
+    const targetId = saved?.draft.datasetId ?? nextOf?.datasetId;
+    if (!targetId || access.saving || !!busy) return;
+    const controller = new AbortController();
+    mutation.current?.abort();
+    mutation.current = controller;
+    const current = generation.current;
+    setNotice('');
+    try {
+      const outcome = await access.savePending(targetId, controller.signal);
+      if (current !== generation.current || controller.signal.aborted) return;
+      if (outcome.saved > 0 && !outcome.failed) setNotice(t('notice.accessSaved', { count: outcome.saved }));
+    } finally {
+      if (mutation.current === controller) mutation.current = null;
+    }
+  }
+
   function newDraft(copyPublished = false) {
     generation.current += 1; selection.current?.abort(); mutation.current?.abort(); selection.current = null; mutation.current = null;
     setBusy(null); setLoadingSelection(false); setError(null); setNotice(''); setConflict(false); setSaved(null); setMode('editor');
-    if (!copyPublished) { setView(null); setDraft(emptyDraft()); setShowExcel(false); setFieldSearch(''); }
+    if (!copyPublished) { access.discard(); setView(null); setDraft(emptyDraft()); setShowExcel(false); setFieldSearch(''); }
   }
 
   function backToList() {
     generation.current += 1; selection.current?.abort(); mutation.current?.abort(); selection.current = null; mutation.current = null;
+    access.discard();
     setBusy(null); setLoadingSelection(false); setError(null); setNotice(''); setConflict(false); setSaved(null); setView(null); setDraft(emptyDraft()); setShowExcel(false); setMode('list');
   }
 
@@ -225,7 +274,8 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   const group = groups.find(item => item.datasetId.toLowerCase() === draft.datasetId.trim().toLowerCase());
   // "Create next version" keeps the published content in a new, unsaved draft of the same dataset.
   const nextOf = !saved && group?.publishedVersion != null ? group : undefined;
-  const unsaved = !!view && !published && dirty && (!!saved || !!nextOf || !!draft.datasetId.trim() || !!draft.description.trim() || !!draft.grain.trim());
+  const datasetExists = !!saved || !!nextOf;
+  const unsaved = (!!view && !published && dirty && (!!saved || !!nextOf || !!draft.datasetId.trim() || !!draft.description.trim() || !!draft.grain.trim())) || access.dirty;
   const guard = (label: string, go: () => void) => { if (unsaved) setLeaving({ label, go }); else go(); };
   const newButton = <button className="drp-button drp-button-primary" disabled={!!busy || excelBusy || blocked} onClick={() => guard(t('guard.new'), () => newDraft())}>{t('newDataset')}</button>;
   const heading = <div className="drp-section-heading"><div><span className="drp-eyebrow">{t('eyebrow')}</span><h1>{t('title')}</h1><p>{t('lead')}</p></div>
@@ -257,7 +307,7 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
             <td>{group.publishedVersion !== null ? <span className="drp-badge drp-badge-success">v{group.publishedVersion}</span> : <span className="drp-muted">{t('notPublished')}</span>}{group.versions.filter(item => item.status === 'Published').length > 1 && <small>{t('versionCount', { versions: group.versions.filter(item => item.status === 'Published').length })}</small>}</td>
             <td>{group.working ? <span className={`drp-badge${group.working.status === 'Validated' ? ' drp-badge-warning' : ''}`}>{group.working.status === 'Validated' ? t('validatedReady') : t('draftRevision', { revision: group.working.revision })}</span> : <span className="drp-muted">—</span>}</td>
             <td className="num">{group.fieldCount}</td>
-            {allowDelete && <td className="drp-dsm-actions"><button className="drp-button drp-button-small drp-button-danger" aria-label={t('delete.named', { id: group.datasetId })}
+            {allowDelete && <td className="drp-dsm-row-actions"><button className="drp-button drp-button-small drp-button-danger" aria-label={t('delete.named', { id: group.datasetId })}
               onClick={() => { setNotice(''); setDeleting({ datasetId: group.datasetId, name: group.name, published: group.publishedVersion !== null }); }}>{t('delete.action')}</button></td>}
           </tr>)}</tbody></table></div>
           : <div className="drp-empty drp-empty-compact">{groups.length
@@ -278,8 +328,18 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
 
   // Editor
   const stage = !saved ? 0 : published ? 3 : saved.status === 'Validated' && !dirty ? 2 : dirty ? 0 : 1;
-  const steps = [{ label: t('step.save'), done: stage >= 1 }, { label: t('step.validate'), done: stage >= 2 }, { label: t('step.publish'), done: stage >= 3 }];
-  const nextHint = published ? t('hint.published', { version: String(saved!.publishedVersion) })
+  const steps: { label: string; done: boolean; target?: string }[] = [
+    { label: t('step.save'), done: stage >= 1 },
+    { label: t('step.validate'), done: stage >= 2 },
+    { label: t('step.publish'), done: stage >= 3 },
+    ...(access.status === 'ready' ? [{ label: t('step.access'), done: access.savedGrantedTotal > 0, target: 'drp-dsm-access-title' }] : []),
+  ];
+  const nextHint = published
+    ? (access.dirty
+      ? t('hint.publishedAccessDirty', { version: String(saved!.publishedVersion) })
+      : access.status === 'ready' && access.savedGrantedTotal === 0
+        ? t('hint.publishedNoAccess', { version: String(saved!.publishedVersion) })
+        : t('hint.published', { version: String(saved!.publishedVersion) }))
     : !view ? t('hint.chooseSource')
     : !draft.datasetId.trim() ? t('hint.addId')
     : dirty ? t('hint.save')
@@ -308,14 +368,20 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
   const included = draft.fields.length;
   const fieldNeedle = fieldSearch.trim().toLocaleLowerCase();
   const shownFields = view ? view.fields.filter(source => {
-    if (!fieldNeedle) return true;
     const field = draft.fields.find(item => item.sourceFieldId === source.id);
+    if (fieldFilter === 'included' && !field) return false;
+    if (fieldFilter === 'excluded' && field) return false;
+    if (!fieldNeedle) return true;
     return `${source.label} ${field?.label ?? ''} ${field?.id ?? ''}`.toLocaleLowerCase().includes(fieldNeedle);
   }) : [];
+  const totalAccessGranted = access.draftGrantedCounts.groups + access.draftGrantedCounts.users + access.draftGrantedCounts.clients;
+  const canSave = !(disabled || access.saving || conflict || !readyToSave || !dirty);
+  const canValidate = !(disabled || access.saving || conflict || !saved || dirty || !readyToValidate || saved.status !== 'Draft');
+  const canPublish = !(disabled || access.saving || conflict || !saved || dirty || saved.status !== 'Validated');
+  const primaryDraftAction: 'save' | 'validate' | 'publish' = canPublish ? 'publish' : canValidate ? 'validate' : canSave ? 'save' : 'publish';
 
   return <section className={`drp drp-dataset-manager drp-dsm${published ? ' drp-dsm-readonly' : ''}`}>
     {heading}
-    {groups.length > 0 && <button className="drp-button drp-button-small drp-ds-back" disabled={!!busy || excelBusy} onClick={() => guard(t('guard.back'), backToList)}>{t('back')}</button>}
     {leaving && <div className="drp-notice drp-notice-warning drp-studio-pending" role="alert">
       <p><strong>{t('leave.title', { name: draft.name.trim() || t('leave.thisDataset') })}</strong> {t('leave.body', { action: leaving.label })}</p>
       <div className="drp-studio-pending-actions"><button type="button" className="drp-button drp-button-small" onClick={() => setLeaving(null)}>{t('keepEditing')}</button>
@@ -325,36 +391,73 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
     {notice && <div className="drp-notice drp-notice-success" role="status">{notice}</div>}
     <div className="drp-ds-detail drp-dsm-editor">
       {loadingSelection ? <Loading label={t('discovering')} /> : <>
-        <div className="drp-ds-detail-heading">
-          <div><h2>{saved ? (draft.name || draft.datasetId) : nextOf ? t('nextVersionTitle', { name: draft.name || draft.datasetId }) : t('newDatasetTitle')}</h2>
-            <p className="drp-muted">{saved || nextOf ? `${draft.datasetId} · ${viewName(draft.approvedViewId)}${nextOf ? t('nextVersionHint') : ''}` : t('newDatasetHint')}</p></div>
-          <span className={`drp-badge ${published ? 'drp-badge-success' : ''}`}>{saved ? t('badge.saved', { status: t(STATUS_LABEL[saved.status]), revision: saved.revision }) : nextOf ? t('badge.nextVersion', { version: String(nextOf.publishedVersion) }) : t('badge.newDraft')}{saved && dirty ? t('badge.unsaved') : ''}</span>
-        </div>
-        {group && (group.versions.length > 1 || nextOf) && <div className="drp-dsm-versions" role="group" aria-label={t('versionsLabel')}>
-          <span className="drp-muted">{t('versions')}</span>
-          {group.versions.map(item => <button key={item.id} type="button" className={`drp-dsm-version${item.id === saved?.id ? ' active' : ''}`} aria-pressed={item.id === saved?.id} disabled={!!busy || excelBusy} onClick={() => guard(t('guard.open', { version: versionLabel(item, t) }), () => void openDraft(item.id))}>{versionLabel(item, t)}</button>)}
-        </div>}
-        <ol className="drp-dsm-steps" aria-label={t('publishingSteps')}>
-          {steps.map((step, index) => <li key={step.label} className={step.done ? 'done' : index === stage ? 'current' : ''}><span aria-hidden="true">{step.done ? '✓' : index + 1}</span>{step.label}{step.done && <span className="drp-sr-only">{t('stepDone')}</span>}</li>)}
-        </ol>
-
-        <section className="drp-dsm-section" aria-labelledby="drp-dsm-details">
-          <h3 id="drp-dsm-details" className="drp-ds-subheading">{t('sourceAndDetails')}</h3>
-          <label className="drp-label" htmlFor="drp-approved-view">{t('approvedSource')}</label>
-          <OptionSelect aria-label={t('approvedSource')} id="drp-approved-view" className="drp-input" value={draft.approvedViewId} disabled={disabled || !!saved || excelBusy} onChange={event => void chooseView(event.target.value)}><option value="">{t('selectSource')}</option>{views.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</OptionSelect>
-          {!views.length && <div className="drp-empty drp-empty-compact"><h3>{t('noSources.title')}</h3><p>{t('noSources.hint')}</p></div>}
-          {/* Excel import only starts a new dataset from a workbook; once a source object or a draft is open it does not apply. */}
-          {!saved && !view && !draft.approvedViewId && (showExcel || excelBusy
-            ? <div className="drp-excel-optional">
-              <ExcelSnapshotImporter client={client} views={views} disabled={!!busy || blocked} onImported={acceptImportedSnapshot} onBusyChange={setExcelBusy} />
-              {!excelBusy && <button type="button" className="drp-link-button" onClick={() => setShowExcel(false)}>{t('hideExcel')}</button>}
+        <div className="drp-dsm-head">
+          <div className="drp-ds-detail-heading">
+            <div className="drp-dsm-head-main">
+              {groups.length > 0 && <button className="drp-button drp-button-small drp-ds-back" disabled={!!busy || excelBusy} onClick={() => guard(t('guard.back'), backToList)}>{t('back')}</button>}
+              <div className="drp-dsm-head-title">
+                <h2>{saved ? (draft.name || draft.datasetId) : nextOf ? t('nextVersionTitle', { name: draft.name || draft.datasetId }) : t('newDatasetTitle')}</h2>
+                <p className="drp-muted">{saved || nextOf ? `${draft.datasetId} · ${viewName(draft.approvedViewId)}${nextOf ? t('nextVersionHint') : ''}` : t('newDatasetHint')}</p>
+              </div>
             </div>
-            : <p className="drp-manager-help drp-excel-entry">{t('excelPrompt')} <button type="button" className="drp-link-button" disabled={!!busy || blocked} onClick={() => setShowExcel(true)}>{t('excelOpen')}</button></p>)}
-          {view && <div className="drp-manager-metadata">
-            <div><div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-id">{t('datasetId')}</label><span className="drp-required">{t('required')}</span></div><input id="drp-dataset-id" className="drp-input" required aria-required="true" value={draft.datasetId} maxLength={200} placeholder="sales.orders" disabled={disabled || !!saved} onChange={event => edit({ datasetId: event.target.value })} /><small className="drp-manager-help">{t('datasetIdHelp')}</small></div>
-            <div><div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-name">{t('datasetName')}</label><span className="drp-required">{t('required')}</span></div><input id="drp-dataset-name" className="drp-input" required aria-required="true" value={draft.name} maxLength={200} disabled={disabled} onChange={event => edit({ name: event.target.value })} /></div>
-            <div className="drp-manager-span"><label className="drp-label" htmlFor="drp-dataset-description">{t('description')}</label><textarea id="drp-dataset-description" className="drp-input" value={draft.description} maxLength={4000} rows={2} disabled={disabled} onChange={event => edit({ description: event.target.value })} /></div>
-            <div className="drp-manager-span"><div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-grain">{t('grain')}</label><span className="drp-required">{t('required')}</span></div><input id="drp-dataset-grain" className="drp-input" required aria-required="true" value={draft.grain} maxLength={200} placeholder={t('grainPlaceholder')} disabled={disabled} onChange={event => edit({ grain: event.target.value })} /><small className="drp-manager-help">{t('grainHelp')}</small></div>
+            <div className="drp-dsm-head-meta">
+              {group && (group.versions.length > 1 || nextOf) && <div className="drp-dsm-versions" role="group" aria-label={t('versionsLabel')}>
+                <span className="drp-muted">{t('versions')}</span>
+                {group.versions.map(item => <button key={item.id} type="button" className={`drp-dsm-version${item.id === saved?.id ? ' active' : ''}`} aria-pressed={item.id === saved?.id} disabled={!!busy || excelBusy} onClick={() => guard(t('guard.open', { version: versionLabel(item, t) }), () => void openDraft(item.id))}>{versionLabel(item, t)}</button>)}
+              </div>}
+              <span className={`drp-badge ${published ? 'drp-badge-success' : ''}`}>{saved ? t('badge.saved', { status: t(STATUS_LABEL[saved.status]), revision: saved.revision }) : nextOf ? t('badge.nextVersion', { version: String(nextOf.publishedVersion) }) : t('badge.newDraft')}{saved && dirty ? t('badge.unsaved') : ''}</span>
+            </div>
+          </div>
+          <div className="drp-dsm-flow-bar">
+            <ol className="drp-dsm-steps" aria-label={t('publishingSteps')}>
+              {steps.map((step, index) => <li key={step.label} className={step.done ? 'done' : index === stage ? 'current' : ''}><span aria-hidden="true">{step.done ? '✓' : index + 1}</span>{step.target ? <button type="button" className="drp-dsm-step-jump" onClick={() => goToMissing(step.target!)}>{step.label}</button> : step.label}{step.done && <span className="drp-sr-only">{t('stepDone')}</span>}</li>)}
+            </ol>
+            {view && <nav className="drp-dsm-jumps" aria-label={t('jump.label')}>
+              <button type="button" className="drp-dsm-jump" onClick={() => goToMissing('drp-dsm-details')}>{t('jump.details')}</button>
+              <button type="button" className="drp-dsm-jump" onClick={() => goToMissing('drp-dsm-fields')}>{t('jump.fields', { included, total: view.fields.length })}</button>
+              {view.parameters && view.parameters.length > 0 && <button type="button" className="drp-dsm-jump" onClick={() => goToMissing('drp-parameter-heading')}>{t('jump.parameters', { count: view.parameters.length })}</button>}
+              {access.status === 'ready' && <button type="button" className={`drp-dsm-jump${published && totalAccessGranted === 0 ? ' drp-dsm-jump-warn' : ''}`} onClick={() => goToMissing('drp-dsm-access-title')}>{t('jump.access', { count: totalAccessGranted })}</button>}
+            </nav>}
+          </div>
+        </div>
+
+        <div className="drp-dsm-body">
+        <section className="drp-dsm-section drp-dsm-section-first" aria-labelledby="drp-dsm-details">
+          <h3 id="drp-dsm-details" className="drp-ds-subheading">{t('sourceAndDetails')}</h3>
+          {view ? <div className="drp-dsm-meta-grid">
+            <div className="drp-dsm-meta-field">
+              <label className="drp-label" htmlFor="drp-approved-view">{t('approvedSource')}</label>
+              <OptionSelect aria-label={t('approvedSource')} id="drp-approved-view" className="drp-input" value={draft.approvedViewId} disabled={disabled || !!saved || excelBusy} onChange={event => void chooseView(event.target.value)}><option value="">{t('selectSource')}</option>{views.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</OptionSelect>
+            </div>
+            <div className="drp-dsm-meta-field">
+              <div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-id">{t('datasetId')}</label><span className="drp-required">{t('required')}</span></div>
+              <input id="drp-dataset-id" className="drp-input" required aria-required="true" value={draft.datasetId} maxLength={200} placeholder="sales.orders" disabled={disabled || !!saved} onChange={event => edit({ datasetId: event.target.value })} />
+              <small className="drp-manager-help">{t('datasetIdHelp')}</small>
+            </div>
+            <div className="drp-dsm-meta-field">
+              <div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-name">{t('datasetName')}</label><span className="drp-required">{t('required')}</span></div>
+              <input id="drp-dataset-name" className="drp-input" required aria-required="true" value={draft.name} maxLength={200} disabled={disabled} onChange={event => edit({ name: event.target.value })} />
+            </div>
+            <div className="drp-dsm-meta-field drp-dsm-meta-grain">
+              <div className="drp-label-row"><label className="drp-label" htmlFor="drp-dataset-grain">{t('grain')}</label><span className="drp-required">{t('required')}</span></div>
+              <input id="drp-dataset-grain" className="drp-input" required aria-required="true" value={draft.grain} maxLength={200} placeholder={t('grainPlaceholder')} disabled={disabled} onChange={event => edit({ grain: event.target.value })} />
+              <small className="drp-manager-help">{t('grainHelp')}</small>
+            </div>
+            <div className="drp-dsm-meta-field drp-dsm-meta-desc">
+              <label className="drp-label" htmlFor="drp-dataset-description">{t('description')}</label>
+              <textarea id="drp-dataset-description" className="drp-input" value={draft.description} maxLength={4000} rows={1} disabled={disabled} onChange={event => edit({ description: event.target.value })} />
+            </div>
+          </div> : <div className="drp-dsm-source-pick">
+            <label className="drp-label" htmlFor="drp-approved-view">{t('approvedSource')}</label>
+            <OptionSelect aria-label={t('approvedSource')} id="drp-approved-view" className="drp-input" value={draft.approvedViewId} disabled={disabled || !!saved || excelBusy} onChange={event => void chooseView(event.target.value)}><option value="">{t('selectSource')}</option>{views.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</OptionSelect>
+            {!views.length && <div className="drp-empty drp-empty-compact"><h3>{t('noSources.title')}</h3><p>{t('noSources.hint')}</p></div>}
+            {/* Excel import only starts a new dataset from a workbook; once a source object or a draft is open it does not apply. */}
+            {!saved && !draft.approvedViewId && (showExcel || excelBusy
+              ? <div className="drp-excel-optional">
+                <ExcelSnapshotImporter client={client} views={views} disabled={!!busy || blocked} onImported={acceptImportedSnapshot} onBusyChange={setExcelBusy} />
+                {!excelBusy && <button type="button" className="drp-link-button" onClick={() => setShowExcel(false)}>{t('hideExcel')}</button>}
+              </div>
+              : <p className="drp-manager-help drp-excel-entry">{t('excelPrompt')} <button type="button" className="drp-link-button" disabled={!!busy || blocked} onClick={() => setShowExcel(true)}>{t('excelOpen')}</button></p>)}
           </div>}
         </section>
 
@@ -363,11 +466,13 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
             <div><h3 id="drp-dsm-fields" className="drp-ds-subheading">{t('fields')}</h3><p className="drp-muted">{t('fieldsIncluded', { included, total: view.fields.length })}</p></div>
             <div className="drp-dsm-fields-tools">
               <input className="drp-input drp-dsm-input" type="search" aria-label={t('searchFields')} placeholder={t('searchFields')} value={fieldSearch} onChange={event => setFieldSearch(event.target.value)} />
+              <Select label={t('fieldsFilter.label')} size="sm" value={fieldFilter} onChange={value => setFieldFilter(value as 'all' | 'included' | 'excluded')}
+                options={[{ value: 'all', label: t('fieldsFilter.all') }, { value: 'included', label: t('fieldsFilter.included') }, { value: 'excluded', label: t('fieldsFilter.excluded') }]} />
               <button type="button" className="drp-button drp-button-small" disabled={disabled || included === view.fields.length} onClick={() => edit({ fields: view.fields.map(source => draft.fields.find(item => item.sourceFieldId === source.id) ?? defaultField(source)) })}>{t('includeAll')}</button>
               <button type="button" className="drp-button drp-button-small" disabled={disabled || included === 0} onClick={() => edit({ fields: [] })}>{t('clearAll')}</button>
             </div>
           </div>
-          <div className="drp-dsm-table-wrap"><table className="drp-dsm-fields">
+          <div className="drp-dsm-table-wrap drp-dsm-fields-scroll"><table className="drp-dsm-fields">
             <thead><tr><th scope="col"><span className="drp-sr-only">{t('col.include')}</span></th><th scope="col">{t('col.sourceColumn')}</th><th scope="col">{t('col.displayLabel')}</th><th scope="col">{t('col.fieldId')}</th><th scope="col">{t('col.role')}</th><th scope="col">{t('col.calculations')}</th><th scope="col">{t('col.authorsCan')}</th></tr></thead>
             <tbody>{shownFields.map(source => {
               const field = draft.fields.find(item => item.sourceFieldId === source.id);
@@ -375,7 +480,7 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
               const badId = !!field && (!FIELD_ID.test(field.id) || duplicateIds.has(field.id.toLowerCase()));
               return <tr key={source.id} className={field ? 'selected' : ''}>
                 <td data-label={t('col.include')}><input type="checkbox" checked={!!field} disabled={disabled} aria-label={t('includeField', { label: source.label })} onChange={event => toggleField(source, event.target.checked)} /></td>
-                <td data-label={t('col.sourceColumn')}><strong>{source.label}</strong><span className="drp-badge">{source.dataType}{source.nullable ? t('nullable') : ''}</span></td>
+                <td data-label={t('col.sourceColumn')}><div className="drp-dsm-col-meta"><strong>{source.label}</strong><span className="drp-badge">{source.dataType}{source.nullable ? t('nullable') : ''}</span></div></td>
                 {field ? <>
                   <td data-label={t('col.displayLabel')}><input className="drp-input drp-dsm-input" aria-label={t('displayLabelFor', { label: source.label })} value={field.label} maxLength={200} disabled={disabled} onChange={event => editField(source.id, { label: event.target.value })} /></td>
                   <td data-label={t('col.fieldId')}><input className={`drp-input drp-dsm-input${badId ? ' drp-input-invalid' : ''}`} aria-label={t('fieldIdFor', { label: source.label })} aria-invalid={badId || undefined} aria-describedby={badId ? `drp-dsm-id-${source.id}` : undefined} value={field.id} maxLength={50} disabled={disabled} onChange={event => editField(source.id, { id: event.target.value })} />
@@ -392,7 +497,7 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
                 </> : <td colSpan={5} className="drp-muted drp-dsm-excluded">{t('notInDataset')}</td>}
               </tr>;
             })}</tbody></table>
-            {!shownFields.length && <p className="drp-muted drp-dsm-nofields">{t('noFieldMatch', { term: fieldSearch })}</p>}
+            {!shownFields.length && <p className="drp-muted drp-dsm-nofields">{fieldNeedle ? t('noFieldMatch', { term: fieldSearch }) : t('noFieldInFilter')}</p>}
           </div>
         </section>}
 
@@ -412,7 +517,16 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
           })}
         </section>}
 
+        {/* Integrated dataset access permissions (workspace administrators). Live even when the published schema is immutable. */}
+        {view && (allowAccess !== false
+          ? <DatasetAccessPanel access={access} datasetExists={datasetExists} published={!!published} disabled={!!busy || excelBusy || loadingSelection || blocked} currentUserId={currentUserId} onSaveAccess={() => void saveAccessOnly()} />
+          : published && <section id="drp-dsm-access" className="drp-dsm-section drp-dsm-access" aria-labelledby="drp-dsm-access-title">
+              <h3 id="drp-dsm-access-title" className="drp-ds-subheading">{t('access.title')}</h3>
+              <p className="drp-muted">{t('access.adminOnly')}</p>
+            </section>)}
+
         {conflict && <div className="drp-notice drp-notice-error" role="alert"><strong>{t('conflict.title')}</strong><p>{t('conflict.hint')}</p><button className="drp-button drp-button-small" onClick={() => saved ? void openDraft(saved.id) : setRetry(value => value + 1)}>{t('conflict.reload')}</button></div>}
+        </div>
         {view && <div className="drp-dsm-actions">
           {missing.length > 0
             ? <div className="drp-dsm-missing" role="status">
@@ -422,9 +536,11 @@ export function DatasetManager({ client: propClient, onPublished, initialApprove
               </li>)}</ul>
             </div>
             : <span className="drp-manager-help" role="status">{nextHint}</span>}
+          <div className="drp-dsm-actions-buttons">
           {published
-            ? <button className="drp-button drp-button-primary" onClick={() => newDraft(true)}>{t('createNextVersion')}</button>
-            : <><button className="drp-button" disabled={disabled || conflict || !readyToSave || !dirty} onClick={() => void run('save')}>{busy === 'save' ? t('saving') : t('saveDraft')}</button><button className="drp-button" disabled={disabled || conflict || !saved || dirty || !readyToValidate || saved.status !== 'Draft'} onClick={() => void run('validate')}>{busy === 'validate' ? t('validating') : t('validate')}</button><button className="drp-button drp-button-primary" disabled={disabled || conflict || !saved || dirty || saved.status !== 'Validated'} onClick={() => void run('publish')}>{busy === 'publish' ? t('publishing') : t('publish')}</button></>}
+            ? <>{access.dirty && <button className="drp-button drp-button-primary" disabled={!!busy || access.saving} onClick={() => void saveAccessOnly()}>{access.saving ? t('access.saving') : t('access.savePendingCount', { count: access.pendingCount })}</button>}<button className={`drp-button${access.dirty ? '' : ' drp-button-primary'}`} disabled={!!busy || access.saving} onClick={() => guard(t('createNextVersion'), () => newDraft(true))}>{t('createNextVersion')}</button></>
+            : <><button className={`drp-button${primaryDraftAction === 'save' ? ' drp-button-primary' : ''}`} disabled={!canSave} onClick={() => void run('save')}>{busy === 'save' ? t('saving') : t('saveDraft')}</button><button className={`drp-button${primaryDraftAction === 'validate' ? ' drp-button-primary' : ''}`} disabled={!canValidate} onClick={() => void run('validate')}>{busy === 'validate' ? t('validating') : t('validate')}</button><button className={`drp-button${primaryDraftAction === 'publish' ? ' drp-button-primary' : ''}`} disabled={!canPublish} onClick={() => void run('publish')}>{busy === 'publish' ? t('publishing') : t('publish')}</button></>}
+          </div>
         </div>}
       </>}
     </div>

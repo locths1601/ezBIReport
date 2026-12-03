@@ -112,4 +112,18 @@ describe('ApiClientManager in Vietnamese', () => {
     expect(screen.getByRole('button', { name: 'Đổi secret' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Báo cáo và dashboard' })).toBeTruthy();
   });
+
+  it('warns when an enabled client has scopes but no dataset or report grants', async () => {
+    const emptyGrantClient = {
+      id: 'drpc_empty', name: 'Empty portal', enabled: true, expired: false, scopes: ['datasets:read', 'query', 'artifacts:read'],
+      expiresAt: null, createdAt: '2026-11-29T00:00:00Z', secretRotatedAt: '2026-11-29T00:00:00Z', lastUsedAt: null,
+      datasets: [], artifacts: [],
+    };
+    const client = mockClient({ listApiClients: vi.fn().mockResolvedValue([emptyGrantClient]) });
+    render(<ApiClientManager client={client} />);
+    const item = await screen.findByRole('button', { name: /Empty portal/ });
+    expect(within(item).getByText('+1 more')).toBeTruthy();
+    fireEvent.click(item);
+    expect(screen.getByText('No dataset or report grants assigned yet')).toBeTruthy();
+  });
 });

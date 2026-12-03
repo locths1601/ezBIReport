@@ -97,11 +97,31 @@ describe('ReportStudio', () => {
     const definition = vi.mocked(client.createArtifact).mock.calls[0]![0];
     expect(definition.kind).toBe('report');
     expect(JSON.stringify(definition)).not.toContain('tenantId');
+    // ADR-037: the cache choice belongs to the preview request, never to the saved definition.
+    expect(JSON.stringify(definition)).not.toContain('sourceCache');
     fireEvent.change(screen.getByLabelText('REPORT TITLE'), { target: { value: 'Updated title' } });
     expect((screen.getByRole('button', { name: /Publish report/ }) as HTMLButtonElement).disabled).toBe(true);
     // A title change does not change the data, so the preview stays valid on the page.
     expect(screen.getByText('North')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Updated title' })).toBeTruthy();
+  });
+
+  it('labels a preview answered from the procedure cache and asks for new data on Refresh data', async () => {
+    const asOf = '2026-12-04T03:32:00.000Z';
+    const query = vi.fn().mockResolvedValueOnce({ ...result, dataAsOf: asOf }).mockResolvedValue(result);
+    const client = mockClient({ query });
+    render(<ReportStudio client={client} />);
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+    expect(query.mock.calls[0]![0].sourceCache).toBe('use');
+    expect(await screen.findByText(/^Data as of \d/)).toBeTruthy();
+    expect(screen.getByText(/Viewers always see live data/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+    expect(query.mock.calls[1]![0].sourceCache).toBe('refresh');
+    // A live answer (a view, a table, or a source without the cache) has no "as of" time to show.
+    await waitFor(() => expect(screen.queryByText(/^Data as of /)).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Refresh data' })).toBeNull();
   });
 
   it('refreshes the preview automatically and only sends complete filters', async () => {
@@ -226,6 +246,36 @@ describe('ReportStudio', () => {
     fireEvent.change(screen.getByLabelText('REPORT TITLE'), { target: { value: 'Revised report' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(saveArtifact).toHaveBeenCalledWith('draft-1', 3, expect.objectContaining({ schemaVersion: 2, name: 'Revised report' }), expect.any(AbortSignal)));
+  });
+
+  it('changes the paper size from the Report toolbar and saves it with the draft (ADR-036)', async () => {
+    const definition: ArtifactDefinition = {
+      schemaVersion: 2, kind: 'report', name: 'Saved report',
+      page: { size: 'A4', orientation: 'landscape', marginsMm: { topMm: 12, rightMm: 12, bottomMm: 12, leftMm: 12 }, header: '', footer: '', showPageNumber: true },
+      components: [{ id: 'table-1', type: 'table', query: { schemaVersion: 1, datasetId: 'sales.orders', dimensions: ['region'], measures: [{ field: 'revenue', aggregation: 'sum', alias: 'drp_m_0' }], filters: [], sort: [], limit: 500 } }],
+      formats: [],
+    };
+    const draft: ArtifactResponse = { id: 'draft-1', revision: 3, status: 'draft', definition, publishedVersion: null };
+    const saveArtifact = vi.fn().mockImplementation(async (_id: string, _revision: number, next: ArtifactDefinition) => ({ ...draft, revision: 4, definition: next }));
+    const client = mockClient({ listArtifacts: vi.fn().mockResolvedValue([draft]), getArtifact: vi.fn().mockResolvedValue(draft), saveArtifact });
+    render(<ReportStudio client={client} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Saved report/ }));
+    await screen.findByDisplayValue('Saved report');
+
+    const trigger = screen.getByRole('button', { name: 'Page setup, A4 · Landscape' });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Page setup' });
+    await pickOption(within(dialog).getByRole('combobox', { name: 'Paper size' }), 'Custom size');
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Paper width (mm)' }), { target: { value: '350' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(screen.queryByRole('dialog', { name: 'Page setup' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Page setup, Custom size · Landscape' }));
+    expect(screen.getByRole('region', { name: 'Report page' }).style.getPropertyValue('--drp-page-width')).toBe('350mm');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(saveArtifact).toHaveBeenCalledWith('draft-1', 3, expect.objectContaining({
+      page: expect.objectContaining({ size: 'custom', orientation: 'landscape', widthMm: 210, heightMm: 350 }),
+    }), expect.any(AbortSignal)));
   });
 
   it('opens a report or starts a new one on request from the Report library, asking before dropping unsaved changes', async () => {
@@ -697,6 +747,30 @@ describe('Dashboard visual designer', () => {
     expect(savedWidgets[3]!.encoding.category).toHaveLength(1);
   });
 
+  it('brings the Visualizations pane into view and focuses it when an empty visual asks to choose fields', async () => {
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    try {
+      await openDashboard(mockClient());
+      fireEvent.click(screen.getByRole('button', { name: 'Revenue by Region' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Region from Category' }));
+      expect(await screen.findByText(/to draw this bar chart/)).toBeTruthy();
+      // The user then looks at another visual and collapses the pane; in a narrow container it also sits below the canvas.
+      fireEvent.click(screen.getByRole('button', { name: 'Region and Revenue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse Visualizations pane' }));
+      scrollIntoView.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Choose fields' }));
+      const pane = screen.getByRole('region', { name: 'Visualizations' });
+      await waitFor(() => expect(document.activeElement).toBe(pane));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(screen.getByRole('button', { name: 'Collapse Visualizations pane' }).getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('tab', { name: /Build/ }).getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('combobox', { name: 'Add a field to Category' })).toBeTruthy();
+    } finally {
+      scrollIntoView.mockRestore();
+    }
+  });
+
   it('moves and resizes visuals with the keyboard, and undoes and redoes layout changes', async () => {
     await openDashboard(mockClient());
     const cellOf = (name: string) => screen.getByRole('region', { name }).closest('.drp-bi-cell')!.getAttribute('data-layout');
@@ -930,6 +1004,167 @@ describe('Dashboard visual designer', () => {
     expect(await screen.findByText('Thẻ KPI · 4/12 cột')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Dựng' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thêm trang' })).toBeTruthy();
+  });
+
+  it('syncs the Data pane to the opened dashboard dataset, keeps at most two right panes below 1680px, and shows visual count status', async () => {
+    const second: DatasetDefinition = {
+      schemaVersion: 1, id: 'hr.employee_profile', version: 1, name: 'Employee profile', description: 'Active employees.', grain: 'One row per employee',
+      fields: [
+        { id: 'department', label: 'Department', dataType: 'string', role: 'dimension', allowedAggregations: [], filterable: true, sortable: true },
+        { id: 'headcount', label: 'Headcount', dataType: 'integer', role: 'measure', allowedAggregations: ['sum'], filterable: true, sortable: true },
+      ],
+    };
+    const dashboard: ArtifactResponse = {
+      id: 'dash-hr', revision: 4, status: 'published', publishedVersion: 1,
+      definition: {
+        schemaVersion: 2, kind: 'dashboard', name: 'HR Dashboard',
+        pages: [{
+          id: 'p1', name: 'Page 1',
+          widgets: [
+            { id: 'kpi-1', type: 'kpi', title: 'Total staff', query: { schemaVersion: 1, datasetId: 'hr.employee_profile', dimensions: [], measures: [{ field: 'headcount', aggregation: 'sum', alias: 'm0' }], filters: [], sort: [], limit: 1 }, encoding: { values: ['m0'] }, layout: { x: 0, y: 0, w: 4, h: 2 } },
+            { id: 'bar-1', type: 'bar', title: 'By dept', query: { schemaVersion: 1, datasetId: 'hr.employee_profile', dimensions: ['department'], measures: [{ field: 'headcount', aggregation: 'sum', alias: 'm0' }], filters: [], sort: [], limit: 50 }, encoding: { category: ['department'], values: ['m0'] }, layout: { x: 4, y: 0, w: 8, h: 4 } },
+          ],
+        }],
+      },
+    };
+    const query = vi.fn().mockResolvedValue({
+      columns: [{ id: 'department', label: 'Department', dataType: 'string' }, { id: 'm0', label: 'Headcount', dataType: 'integer' }],
+      rows: [{ department: 'Engineering', m0: 42 }],
+      hasMore: false,
+    });
+    const client = mockClient({ listDatasets: vi.fn().mockResolvedValue([datasets[0]!, second]), getArtifact: vi.fn().mockResolvedValue(dashboard), query });
+    render(<ReportStudio client={client} showLibrary={false} request={{ action: 'open', id: 'dash-hr', nonce: 1 }} />);
+
+    expect(await screen.findByText('● Live · 2 visuals')).toBeTruthy();
+    // Expand Data pane: must show hr.employee_profile, NOT datasets[0] (sales.orders).
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Data pane' }));
+    expect(selectedValue('Published dataset')).toBe('hr.employee_profile');
+    // Expanding Filters below 1680px auto-collapses Data so the canvas never implodes with 3 panes open.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Filters pane' }));
+    expect(screen.getByRole('button', { name: 'Expand Data pane' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Collapse Filters pane' })).toBeTruthy();
+  });
+
+  it('adds inline search and selected counter to a slicer with more than 6 values', () => {
+    const slicerResult: QueryResult = {
+      columns: [{ id: 'dept', label: 'Department', dataType: 'string' }],
+      rows: ['Admin', 'Assembly A', 'Assembly B', 'Finance', 'HR', 'IT', 'Sales', 'Support'].map(dept => ({ dept })),
+      hasMore: false,
+    };
+    const onSelectValues = vi.fn();
+    render(<ResultVisual
+      result={slicerResult}
+      type="slicer"
+      encoding={{ category: ['dept'] }}
+      activeFilter={{ field: 'dept', value: 'Finance', values: ['Finance'] }}
+      onSelectValues={onSelectValues}
+    />);
+    const search = screen.getByRole('searchbox', { name: 'Search Department' });
+    expect(screen.getByText('1 / 8')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'Assembly' } });
+    expect(screen.getByLabelText('Assembly A')).toBeTruthy();
+    expect(screen.getByLabelText('Assembly B')).toBeTruthy();
+    expect(screen.queryByLabelText('Finance')).toBeNull();
+    fireEvent.change(search, { target: { value: 'NoSuchDept' } });
+    expect(screen.getByText('No matching values')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(onSelectValues).toHaveBeenCalledWith('dept', []);
+  });
+
+  it('starts on the Studio hub with explicit create buttons and recent drafts when startMode="hub"', async () => {
+    const draft: ArtifactResponse = {
+      id: 'draft-hub-1', revision: 2, status: 'draft', publishedVersion: null,
+      definition: {
+        schemaVersion: 2, kind: 'report', name: 'Monthly payroll draft',
+        page: { size: 'A4', orientation: 'portrait', marginsMm: { topMm: 15, rightMm: 15, bottomMm: 15, leftMm: 15 }, header: '', footer: '', showPageNumber: true },
+        components: [{ id: 'table-1', type: 'table', query: { schemaVersion: 1, datasetId: 'sales.orders', dimensions: ['region'], measures: [{ field: 'revenue', aggregation: 'sum', alias: 'drp_m_0' }], filters: [], sort: [], limit: 500 } }],
+        formats: [],
+      },
+    };
+    const query = vi.fn().mockResolvedValue(result);
+    const client = mockClient({ listArtifacts: vi.fn().mockResolvedValue([draft]), getArtifact: vi.fn().mockResolvedValue(draft), query });
+    render(<ReportStudio client={client} showLibrary={false} startMode="hub" />);
+
+    expect(await screen.findByRole('button', { name: '+ New report' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ New dashboard' })).toBeTruthy();
+    expect(screen.getByText('Monthly payroll draft')).toBeTruthy();
+    // Must not auto-query a pre-filled report while sitting on the hub.
+    expect(query).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '+ New report' }));
+    expect(await screen.findByText('Add your first column')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '← Studio' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ Add sample columns' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '← Studio' }));
+    expect(await screen.findByText('Monthly payroll draft')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }));
+    expect(await screen.findByDisplayValue('Monthly payroll draft')).toBeTruthy();
+  });
+
+  it('supports dragging fields onto the table builder shelf and reordering table headers by drag-and-drop', async () => {
+    const multiDataset: DatasetDefinition = {
+      schemaVersion: 1, id: 'sales.orders', version: 1, name: 'Sales orders', description: 'Orders.', grain: 'One row per order',
+      fields: [
+        { id: 'region', label: 'Region', dataType: 'string', role: 'dimension', allowedAggregations: [], filterable: true, sortable: true },
+        { id: 'category', label: 'Category', dataType: 'string', role: 'dimension', allowedAggregations: [], filterable: true, sortable: true },
+        { id: 'revenue', label: 'Revenue', dataType: 'decimal', role: 'measure', allowedAggregations: ['sum'], filterable: true, sortable: true },
+      ],
+    };
+    const query = vi.fn().mockImplementation(async (req: QueryRequest) => ({
+      columns: [
+        ...req.dimensions.map(id => ({ id, label: multiDataset.fields.find(f => f.id === id)?.label ?? id, dataType: 'string' as const })),
+        ...req.measures.map(m => ({ id: m.alias ?? `${m.aggregation}_${m.field}`, label: multiDataset.fields.find(f => f.id === m.field)?.label ?? m.field, dataType: 'decimal' as const })),
+      ],
+      rows: [{ region: 'North', category: 'Books', drp_m_0: 500 }],
+      hasMore: false,
+    }));
+    const client = mockClient({ listDatasets: vi.fn().mockResolvedValue([multiDataset]), query });
+    render(<ReportStudio client={client} showLibrary={false} startMode="hub" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ New report' }));
+    const regionItem = (await screen.findByRole('button', { name: 'Region, Text' })).closest('li')!;
+    const categoryItem = screen.getByRole('button', { name: 'Category, Text' }).closest('li')!;
+    const shelf = screen.getByRole('region', { name: 'Table columns builder' });
+    const rowsZone = within(shelf).getByLabelText('Row fields');
+
+    const dataTransferFor = (store: Record<string, string>) => ({
+      types: Object.keys(store),
+      dropEffect: 'copy',
+      effectAllowed: 'copyMove',
+      setData: (type: string, val: string) => { store[type] = val; },
+      getData: (type: string) => store[type] ?? '',
+    });
+
+    // Drag Region into the Table Builder Shelf Row fields drop zone.
+    const store1: Record<string, string> = {};
+    fireEvent.dragStart(regionItem, { dataTransfer: dataTransferFor(store1) });
+    fireEvent.dragOver(rowsZone, { dataTransfer: dataTransferFor(store1) });
+    fireEvent.drop(rowsZone, { dataTransfer: dataTransferFor(store1) });
+    fireEvent.dragEnd(regionItem);
+
+    await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ dimensions: ['region'] }), expect.any(AbortSignal)));
+
+    // Drag Category directly onto the Region column header (before side) in the rendered Report Table.
+    const regionHeader = await screen.findByRole('columnheader', { name: /Region/ });
+    const store2: Record<string, string> = {};
+    fireEvent.dragStart(categoryItem, { dataTransfer: dataTransferFor(store2) });
+    fireEvent.dragOver(regionHeader, { clientX: 0, dataTransfer: dataTransferFor(store2) });
+    fireEvent.drop(regionHeader, { clientX: 0, dataTransfer: dataTransferFor(store2) });
+    fireEvent.dragEnd(categoryItem);
+
+    await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ dimensions: ['category', 'region'] }), expect.any(AbortSignal)));
+
+    // Drag the Category column header onto the Region column header to reorder directly on the table.
+    const categoryHeader = screen.getByRole('columnheader', { name: /Category/ });
+    const regionHeaderAfter = screen.getByRole('columnheader', { name: /Region/ });
+    const store3: Record<string, string> = {};
+    fireEvent.dragStart(categoryHeader, { dataTransfer: dataTransferFor(store3) });
+    fireEvent.dragOver(regionHeaderAfter, { dataTransfer: dataTransferFor(store3) });
+    fireEvent.drop(regionHeaderAfter, { dataTransfer: dataTransferFor(store3) });
+    fireEvent.dragEnd(categoryHeader);
+
+    await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ dimensions: ['region', 'category'] }), expect.any(AbortSignal)));
   });
 });
 

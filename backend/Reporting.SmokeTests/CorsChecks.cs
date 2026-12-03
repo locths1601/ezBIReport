@@ -28,9 +28,18 @@ public static class CorsChecks
         Check(new[] { "https://a.example/path", "http://a.example?x=1", "https://*.example.com", "ftp://a.example", "http://user@a.example", "a.example", "*", "" }
                 .All(origin => Throws(() => CorsConfiguration.Read(Config(("CorsSettings:AllowedOrigins:0", origin))))),
             "cors: a path, query, wildcard, user info, other scheme or bare host stops startup");
-        Check(Throws(() => CorsConfiguration.Read(Config(("CorsSettings:AllowedMethods:0", "DELETE"))))
+        var withDelete = CorsConfiguration.Read(Config(
+            ("CorsSettings:AllowedOrigins:0", "https://portal.example.com"),
+            ("CorsSettings:AllowedMethods:0", "GET"), ("CorsSettings:AllowedMethods:1", "POST"),
+            ("CorsSettings:AllowedMethods:2", "PUT"), ("CorsSettings:AllowedMethods:3", "DELETE"),
+            ("CorsSettings:AllowedHeaders:0", "Authorization"), ("CorsSettings:AllowedHeaders:1", "Content-Type"),
+            ("CorsSettings:AllowedHeaders:2", "X-Request-Id"), ("CorsSettings:AllowedHeaders:3", "traceparent")));
+        Check(withDelete.Methods.SequenceEqual(["GET", "POST", "PUT", "DELETE"])
+            && withDelete.Headers.SequenceEqual(["Authorization", "Content-Type", "X-Request-Id", "traceparent"]),
+            "cors: DELETE and standard tracing headers are accepted for host SDK integrations");
+        Check(Throws(() => CorsConfiguration.Read(Config(("CorsSettings:AllowedMethods:0", "PATCH"))))
             && Throws(() => CorsConfiguration.Read(Config(("CorsSettings:AllowedHeaders:0", "X-Tenant-Id")))),
-            "cors: methods and headers stay limited to GET/POST/PUT and Authorization/Content-Type");
+            "cors: methods and headers stay limited to GET/POST/PUT/DELETE and safe headers (never X-Tenant-Id)");
         return checks;
     }
 }

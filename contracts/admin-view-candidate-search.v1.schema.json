@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-view-candidate-search.v1.schema.json",
+  "description": "Search for the objects a data source offers for approval. Only the matches (at most 100 per type) are read from the source.",
+  "type": "object",
+  "properties": {
+    "objectType": {
+      "type": "string",
+      "enum": [
+        "view",
+        "table",
+        "procedure"
+      ]
+    },
+    "search": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Part of the schema.object name, matched literally; blank lists the first objects of the type."
+    }
+  },
+  "required": [
+    "objectType"
+  ],
+  "additionalProperties": false
+}

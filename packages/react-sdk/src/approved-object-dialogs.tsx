@@ -12,6 +12,9 @@ const useMessages = () => useT(approvedObjectMessages);
 const KIND_LABEL: Record<string, Key> = { view: 'kind.view', table: 'kind.table', procedure: 'kind.procedure' };
 const PARAMETER_HINT: Record<string, Key> = { string: 'parameter.string', integer: 'parameter.integer', decimal: 'parameter.decimal', date: 'parameter.date' };
 
+/** Text values may be empty: many procedures read an empty list as "everyone". Dates and numbers must be given. */
+export const parameterValueGiven = (dataType: string, value: string | undefined) => dataType === 'string' || (value ?? '').trim() !== '';
+
 /** ADR-035 D2: the server's answer when something started using the object (a race). */
 export const inUse = (reason: unknown) => reason instanceof ReportingError && reason.status === 409 && reason.code === 'approved_view_in_use';
 const isUsed = (dependants: ApprovedViewDependants) => dependants.datasets.length > 0 || dependants.excelSnapshotCount > 0;
@@ -106,7 +109,7 @@ export function EditApprovedObjectDialog({ client, alias, view, onClose, fallbac
 
   const trimmed = name.trim();
   const parametersChanged = !locked && !!parameters?.some(item => (values[item.name] ?? '').trim() !== item.value);
-  const parametersComplete = !parameters || parameters.every(item => (values[item.name] ?? '').trim() !== '');
+  const parametersComplete = !parameters || parameters.every(item => parameterValueGiven(item.dataType, values[item.name]));
   const changed = trimmed !== view.name || parametersChanged;
   const canSave = !!trimmed && changed && (!parametersChanged || parametersComplete) && !busy;
 

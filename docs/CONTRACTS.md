@@ -13,6 +13,7 @@ Initial greenfield contracts are defined in `contracts/*.v1.schema.json`, `contr
   - `query.v1`: `timeGrains` (date dimension id → `year|quarter|month|week|day`; values are period starts), `topN` (`{ by, n 1–100, direction top|bottom }`), aggregation `countDistinct` (only where the dataset field allows it; result `integer`). `dataset.v1` and the admin draft accept `countDistinct` in `allowedAggregations`.
   - Dashboard v2: `filters` on the definition (all pages) and on each page (≤ 20, `query.v1` filter shape), applied server-side where the widget's dataset can filter the field; `encoding.drillLevels` (2–4 `{ field, timeGrain? }`, level 0 = the category and its grain).
   - `execute-artifact.v1`: `drill: { path }` (1–3 values). The server rebuilds the drilled query from the pinned widget (`Validation.EffectiveQuery`).
+- Report paper sizes (2026-12-03, [ADR-036](adr/ADR-036-report-paper-sizes.md)), additive to report v2: `page.size` is `A3|A4|A5|Letter|Legal|custom`; `page.widthMm` / `page.heightMm` (integers 100–600, portrait sense, landscape swaps them) are required for `custom` and forbidden otherwise. Report v1 stays A4. PDF uses the size; Excel sets the matching paper (none for custom).
 - Mutations: create accepts definition; save accepts expectedRevision and definition; publish accepts expectedRevision; published query execution accepts componentId and required expectedPublishedVersion. No public dataset version selector or physical source binding exists.
 - Errors: ApiError uses code, safe message and correlationId. Authentication/authorization failures must not disclose resource membership or source details.
 - All schemas prohibit unknown properties recursively except logical query row keys. All C# DTO records disallow unmapped members. API composition must also set required-constructor enforcement, nullable annotations and case-sensitive camelCase using the ContractJson settings.
@@ -35,6 +36,15 @@ Eight additive schemas: `admin-data-source-summary`, `admin-data-source-details`
   - Views in `admin-data-source-details` carry `objectType`.
   - Example: `admin-register-view.json` (procedure).
   - The route paths keep the word "view" for compatibility.
+- **Source object search (additive, 2026-12-03):**
+  - POST `/v1/admin/sources/{alias}/view-candidates/search` takes `admin-view-candidate-search` (`objectType` required, optional `search` of at most 128 characters, part of `schema.object`) and returns `admin-view-candidate[]`, at most 100.
+  - It is a POST because `/v1` refuses every query string. The server filters first and describes only the matching procedures, so a search stays fast on sources with thousands of procedures.
+  - Studio's approve panel reads nothing until the user searches; the GET `/view-candidates` still lists everything for existing callers.
+  - Example: `admin-view-candidate-search.json`.
+- **ADR-037 procedure result cache (additive, 2026-12-04):**
+  - `query.v1.sourceCache` (optional): `"use"` answers a stored-procedure dataset from a result cached for up to 10 minutes in the source database, or builds one; `"refresh"` always builds a new one. Omitted, the query runs live as before. Honoured by `POST /v1/query` only; artifact execution, viewers and exports ignore it, and saved reports and dashboards refuse it (400, like `parameters`).
+  - `query-result.v1.dataAsOf` (optional, date-time): when the procedure ran, on a result answered from or built into the cache. Absent on live results.
+  - Mirrors: both JSON Schemas, the `/v1/query` description in OpenAPI, `QueryRequest.SourceCache` / `QueryResult.DataAsOf` in `Models.cs`, `QueryRequest.sourceCache` / `SourceCacheMode` / `QueryResult.dataAsOf` in `@drp/contracts`. Examples unchanged (both fields optional); tests in `test_contracts.py` (`test_procedure_result_cache`) and the smoke suite.
 - **ADR-024 (additive):**
   - `dataset.v1` may list `parameters` (`name`, `label`, `dataType`, `defaultValue`) that viewers can change.
   - `query.v1` and `execute-artifact.v1` accept `parameters` (`name`, `value`, at most 20). The server checks them against the dataset version.

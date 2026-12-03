@@ -46,7 +46,7 @@ internal sealed partial class SqlSuite
                 async () => await service.ListActivityAsync(tenantA, "source-a", cancellationToken),
                 async () => await service.GetAccessAsync(tenantA, "source-a", cancellationToken),
                 async () => await service.ListSecretReferencesAsync(tenantA, cancellationToken),
-                async () => await service.ListViewCandidatesAsync(tenantA, "source-a", cancellationToken),
+                async () => await service.ListViewCandidatesAsync(tenantA, "source-a", null, cancellationToken),
                 async () => await service.UpdateAsync(tenantA, "source-a", new(false), cancellationToken) })
                 await ExpectPlatformAsync(manage, 404, "managing sources requires CanManageSources");
             await SqlAsync("UPDATE drp.DatasetAuthorPermissions SET CanManageSources=1 WHERE MembershipId IN(@a,@b)", ("@a", MemberA), ("@b", MemberB));
@@ -64,7 +64,7 @@ internal sealed partial class SqlSuite
             await ExpectPlatformAsync(async () => { await service.RegisterAsync(tenantA, new("source-a", $"env:{DuplicateAEnvironment}"), cancellationToken); }, 409, "aliases are unique per tenant");
             await ExpectPlatformAsync(async () => { await service.RegisterAsync(tenantA, new("second-copy", $"env:{DuplicateAEnvironment}"), cancellationToken); }, 409, "one database can be registered only once");
 
-            var candidates = await service.ListViewCandidatesAsync(tenantA, "source-a", cancellationToken);
+            var candidates = await service.ListViewCandidatesAsync(tenantA, "source-a", null, cancellationToken);
             Check(candidates.Any(item => item.ObjectName == "ApprovedOrders" && item.Approved) && candidates.Any(item => item.ObjectName == "SourceCatalogOrders" && !item.Approved)
                 && candidates.Any(item => item.ObjectName == "SourceCatalogUnbound" && item.ObjectType == "view")
                 && candidates.All(item => item.SchemaName != "reporting_import"), "candidates are non-system objects with approval state; views need not be schema-bound (ADR-023)");

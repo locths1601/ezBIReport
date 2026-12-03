@@ -76,7 +76,7 @@ internal sealed partial class SqlSuite
             DELETE drp.Tenants WHERE TenantId=N'seed-probe';
             """);
         await MetadataMigrator.ApplyAsync(metadata, cancellationToken);
-        Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.SchemaMigrations") == 18
+        Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.SchemaMigrations") == 19
             && await ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID(N'drp') AND name IN(N'Artifacts',N'ArtifactGrants',N'ArtifactVersions',N'ArtifactVersionDatasetPins')") == 4
             && (await ScalarAsync<byte[]>("SELECT ScriptChecksum FROM drp.SchemaMigrations WHERE Version=1")).SequenceEqual(checksum),
             "v5 adds the SQL artifact store and reapplying exact migrations is an unchanged no-op");
@@ -165,7 +165,7 @@ internal sealed partial class SqlSuite
         await using (var connection = new SqlConnection(databases.ConnectionString(databases.MetadataName)))
         {
             await connection.OpenAsync(cancellationToken);
-            await using var command = new SqlCommand("EXECUTE AS USER=N'drp_test_runtime'; SELECT SchemaChecksum FROM drp.SchemaMigrations WHERE Version=18", connection) { CommandTimeout = 10 };
+            await using var command = new SqlCommand("EXECUTE AS USER=N'drp_test_runtime'; SELECT SchemaChecksum FROM drp.SchemaMigrations WHERE Version=19", connection) { CommandTimeout = 10 };
             var recorded = (byte[])(await command.ExecuteScalarAsync(cancellationToken) ?? throw new TestFailure("Runtime could not read the migration ledger."));
             await using var resource = typeof(Reporting.Infrastructure.SqlServer.SqlMetadataRepository).Assembly.GetManifestResourceStream("DRP.Metadata.Fingerprint.002.sql") ?? throw new TestFailure("Missing runtime schema fingerprint resource.");
             using var reader = new StreamReader(resource, Encoding.UTF8);

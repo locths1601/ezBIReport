@@ -48,27 +48,27 @@ export function AccessGrants({ catalog, datasets, artifacts, disabled, rights = 
   const everyDataset = catalog.datasets.every(dataset => { const grant = datasetGrant(dataset.id); return grant.canRead && grant.canQuery; });
   const everyArtifact = catalog.artifacts.every(artifact => { const grant = artifactGrant(artifact.id); return grant.canRead && rights.every(right => grant[right]); });
 
-  return <>
+  return <div className="drp-access-grants-grid">
     <fieldset className="drp-access-group" disabled={disabled}><legend>{t('datasets')}</legend>
       {catalog.datasets.length ? <div className="drp-access-actions">
         <button type="button" className="drp-button drp-button-small" aria-label={t('grantAllDatasets')} disabled={everyDataset} onClick={() => onChange({ datasets: allDatasets(), artifacts })}>{t('grantAll')}</button>
         <button type="button" className="drp-button drp-button-small" aria-label={t('clearAllDatasets')} disabled={!datasets.length} onClick={() => onChange({ datasets: [], artifacts })}>{t('clear')}</button>
       </div> : null}
-      {catalog.datasets.length ? <table className="drp-access-table"><thead><tr><th scope="col">{t('dataset')}</th><th scope="col">{t('canSee')}</th><th scope="col">{t('canUse')}</th></tr></thead><tbody>
+      {catalog.datasets.length ? <div className="drp-access-table-scroll"><table className="drp-access-table"><thead><tr><th scope="col">{t('dataset')}</th><th scope="col">{t('canSee')}</th><th scope="col">{t('canUse')}</th></tr></thead><tbody>
         {catalog.datasets.map(dataset => { const grant = datasetGrant(dataset.id); return <tr key={dataset.id}><th scope="row">{dataset.name}<small>{dataset.id}</small></th>
           <td><input type="checkbox" aria-label={t('canSeeFor', { name: dataset.name })} checked={grant.canRead} onChange={event => setDataset(dataset.id, { canRead: event.target.checked })} /></td>
           <td><input type="checkbox" aria-label={t('canUseFor', { name: dataset.name })} checked={grant.canQuery} onChange={event => setDataset(dataset.id, { canQuery: event.target.checked })} /></td></tr>; })}
-      </tbody></table> : <p className="drp-muted">{t('noDatasets')}</p>}
+      </tbody></table></div> : <p className="drp-muted">{t('noDatasets')}</p>}
     </fieldset>
     <fieldset className="drp-access-group" disabled={disabled}><legend>{t('reports')}</legend>
       {catalog.artifacts.length ? <div className="drp-access-actions">
         <button type="button" className="drp-button drp-button-small" aria-label={t('grantAllReports')} disabled={everyArtifact} onClick={() => onChange({ datasets, artifacts: allArtifacts() })}>{t('grantAll')}</button>
         <button type="button" className="drp-button drp-button-small" aria-label={t('clearAllReports')} disabled={!artifacts.length} onClick={() => onChange({ datasets, artifacts: [] })}>{t('clear')}</button>
       </div> : null}
-      {catalog.artifacts.length ? <table className="drp-access-table"><thead><tr><th scope="col">{t('report')}</th>{rights.map(right => <th key={right} scope="col">{t(`right.${right}`)}</th>)}</tr></thead><tbody>
+      {catalog.artifacts.length ? <div className="drp-access-table-scroll"><table className="drp-access-table"><thead><tr><th scope="col">{t('report')}</th>{rights.map(right => <th key={right} scope="col">{t(`right.${right}`)}</th>)}</tr></thead><tbody>
         {catalog.artifacts.map(artifact => { const grant = artifactGrant(artifact.id); return <tr key={artifact.id}><th scope="row">{artifact.name}<small>{artifact.kind === 'dashboard' ? t('dashboard') : t('report')}</small></th>
           {rights.map(right => <td key={right}><input type="checkbox" aria-label={t(`rightFor.${right}`, { name: artifact.name })} checked={grant[right]} onChange={event => setArtifact(artifact.id, { [right]: event.target.checked })} /></td>)}</tr>; })}
-      </tbody></table> : <p className="drp-muted">{t('noReports')}</p>}
+      </tbody></table></div> : <p className="drp-muted">{t('noReports')}</p>}
     </fieldset>
-  </>;
+  </div>;
 }

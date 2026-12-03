@@ -97,6 +97,13 @@ class AdminContractTests(unittest.TestCase):
             self.reject('admin-view-candidate', {**candidate, 'objectType': kind})
         self.reject('admin-view-candidate', {**procedure, 'parameters': [{'name': '@x', 'dataType': 'xml'}]})
         self.reject('admin-view-candidate', {**procedure, 'parameters': [{'name': '@x', 'dataType': 'date', 'defaultValue': '1'}]})
+        # The approval form searches one type by part of a name; nothing else may be sent.
+        validate('admin-view-candidate-search', json.loads((ROOT / 'examples' / 'admin-view-candidate-search.json').read_text(encoding='utf8')))
+        validate('admin-view-candidate-search', {'objectType': 'view'})
+        self.reject('admin-view-candidate-search', {'search': 'x'})
+        self.reject('admin-view-candidate-search', {'objectType': 'function'})
+        self.reject('admin-view-candidate-search', {'objectType': 'view', 'search': 'x' * 129})
+        self.reject('admin-view-candidate-search', {'objectType': 'view', 'tenantId': 'other'})
         register = {'schemaName': 'reporting', 'objectName': 'usp_sales', 'name': 'Sales', 'objectType': 'procedure', 'parameters': [{'name': '@Year', 'value': '2026'}]}
         validate('admin-register-view', register)
         validate('admin-register-view', {'schemaName': 'dbo', 'objectName': 'Orders', 'name': 'Orders', 'objectType': 'table'})

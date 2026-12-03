@@ -135,17 +135,17 @@ export function PublicLinkManager({ client: propClient }: PublicLinkManagerProps
     {error !== null ? <ErrorNotice error={error} retry={() => setRetry(value => value + 1)} />
       : !links ? <Loading label={t('loading')} />
       : links.length === 0 ? <div className="drp-empty"><h3>{t('emptyTitle')}</h3><p>{t.rich('emptyHint', { strong })}</p></div>
-      : <div className="drp-table-scroll"><table className="drp-table drp-public-link-table">
+      : <div className="drp-ds-list"><div className="drp-ds-table-wrap"><table className="drp-ds-table drp-public-link-table">
           <thead><tr><th scope="col">{t('colTitle')}</th><th scope="col">{t('colReport')}</th><th scope="col">{t('colCreated')}</th><th scope="col">{t('colExpires')}</th><th scope="col">{t('colDownload')}</th><th scope="col">{t('colLocks')}</th><th scope="col">{t('colState')}</th><th scope="col"><span className="drp-visually-hidden">{t('colActions')}</span></th></tr></thead>
           <tbody>{links.map(item => <tr key={item.id}>
-            <td>{item.title}</td>
+            <td><strong>{item.title}</strong></td>
             <td>{names[item.artifactId] ?? item.artifactId}</td>
             <td>{createdDay(item.createdAt)}</td>
             <td>{expiryDay(item.expiresAt)}</td>
             <td>{item.allowExport ? t('allowed') : t('off')}</td>
             <td>{item.lockedFilterCount ? t('filters', { count: item.lockedFilterCount }) : t('none')}</td>
             <td><span className={`drp-badge ${item.state === 'active' ? 'drp-badge-success' : ''}`}>{item.state === 'active' ? t('active') : item.state === 'expired' ? t('expired') : t('revoked')}</span></td>
-            <td>{item.state === 'active' && (confirming === item.id
+            <td className="drp-dsm-row-actions">{item.state === 'active' && (confirming === item.id
               ? <span className="drp-inline-confirm"><span>{t('revokeWarning')}</span>
                   <button type="button" className="drp-button drp-button-small drp-button-danger" disabled={busy === item.id} onClick={() => void revoke(item.id)}>{busy === item.id ? t('revoking') : t('revokeNow')}</button>
                   {/* Keyboard users land on the safe choice; Cancel returns them to the Revoke button. */}
@@ -153,6 +153,6 @@ export function PublicLinkManager({ client: propClient }: PublicLinkManagerProps
               : <button type="button" className="drp-button drp-button-small" aria-label={t('revokeNamed', { title: item.title })} onClick={() => setConfirming(item.id)}
                   ref={node => { if (node && refocus.current === item.id) { refocus.current = null; node.focus(); } }}>{t('revoke')}</button>)}</td>
           </tr>)}</tbody>
-        </table></div>}
+        </table></div></div>}
   </section>;
 }

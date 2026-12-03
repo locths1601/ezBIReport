@@ -238,4 +238,46 @@ describe('chart model', () => {
     expect(model).toEqual({ kind: 'kpi', label: 'Revenue', value: '1,250.5', caption: 'For the selected dataset' });
     expect(paletteFor({ colorTheme: 'ocean', primaryColor: '#123456' })[0]).toBe('#123456');
   });
+
+  it('avoids date-part integers like BirthDay when choosing a default measure', () => {
+    const hr: DatasetDefinition = {
+      ...dataset, id: 'hr.staff', name: 'Staff',
+      fields: [
+        { id: 'Department', label: 'Department', dataType: 'string', role: 'dimension', allowedAggregations: [], filterable: true, sortable: true },
+        { id: 'BirthDay', label: 'Birth day', dataType: 'integer', role: 'measure', allowedAggregations: ['sum'], filterable: true, sortable: true },
+        { id: 'BirthMonth', label: 'Birth month', dataType: 'integer', role: 'measure', allowedAggregations: ['sum'], filterable: true, sortable: true },
+        { id: 'SeniorityYears', label: 'Seniority', dataType: 'decimal', role: 'measure', allowedAggregations: ['avg'], filterable: true, sortable: true },
+      ],
+    };
+    expect(preferredValue(hr)).toEqual({ field: 'SeniorityYears', aggregation: 'avg', alias: 'drp_m_0' });
+  });
+
+  it('prevents bar label clipping, localizes blank categories, and stacks donut legends cleanly in narrow containers', () => {
+    const withBlank: QueryResult = {
+      columns: [{ id: 'region', label: 'Region', dataType: 'string' }, { id: 'drp_m_0', label: 'Revenue', dataType: 'decimal' }],
+      rows: [{ region: 'Assembly - polishing #506050', drp_m_0: 100 }, { region: null, drp_m_0: 20 }],
+      hasMore: false,
+    };
+    const bar = buildVisualModel({ type: 'bar', result: withBlank, query: base, locale: 'vi' });
+    if (bar.kind !== 'chart') throw new Error(bar.kind);
+    const barOption = bar.option as { grid: { outerBoundsMode?: string; outerBoundsContain?: string }; xAxis: { axisLabel?: { hideOverlap?: boolean } } };
+    expect(barOption.grid.outerBoundsMode).toBe('same');
+    expect(barOption.grid.outerBoundsContain).toBe('axisLabel');
+    expect(barOption.xAxis.axisLabel?.hideOverlap).toBe(true);
+    expect(bar.points[1]!.label).toBe('(Trống)');
+
+    const donutWide = buildVisualModel({ type: 'donut', result: withBlank, query: base, narrow: false });
+    if (donutWide.kind !== 'chart') throw new Error(donutWide.kind);
+    const wideOpt = donutWide.option as { series: { center: string[]; radius: string[] }[]; legend: { orient?: string } };
+    expect(wideOpt.series[0]!.center).toEqual(['33%', '50%']);
+    expect(wideOpt.series[0]!.radius).toEqual(['42%', '62%']);
+    expect(wideOpt.legend.orient).toBe('vertical');
+
+    const donutNarrow = buildVisualModel({ type: 'donut', result: withBlank, query: base, narrow: true });
+    if (donutNarrow.kind !== 'chart') throw new Error(donutNarrow.kind);
+    const narrowOpt = donutNarrow.option as { series: { center: string[]; radius: string[] }[]; legend: { orient?: string; bottom?: number } };
+    expect(narrowOpt.legend.orient).toBe('horizontal');
+    expect(narrowOpt.legend.bottom).toBe(2);
+    expect(narrowOpt.series[0]!.center).toEqual(['50%', '42%']);
+  });
 });

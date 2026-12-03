@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import type { Aggregation, DashboardWidget, DatasetDefinition, DatasetField, QueryResult, WidgetLayout, WidgetOptions } from '@drp/contracts';
 import { useFieldDrop } from '../report-designer';
 import { COLOR_THEMES, paletteFor } from './chart-model';
@@ -566,11 +566,11 @@ export function VisualMenu({ title, items }: { title: string; items: VisualMenuI
 
 // ─── Editor panes (Filters / Visualizations / Data) ─────────────────────────
 
-/** A right-hand editor pane that collapses to a narrow labelled strip. */
-export function EditorPane({ title, collapsed, onToggle, children, className = '' }: { title: string; collapsed: boolean; onToggle: () => void; children: ReactNode; className?: string }) {
+/** A right-hand editor pane that collapses to a narrow labelled strip. `paneRef` lets the designer bring it into view and focus it. */
+export function EditorPane({ title, collapsed, onToggle, children, className = '', paneRef }: { title: string; collapsed: boolean; onToggle: () => void; children: ReactNode; className?: string; paneRef?: Ref<HTMLElement> }) {
   const t = useT(visualDesignerMessages);
   const headingId = useId();
-  return <section className={`drp-bi-pane ${className}${collapsed ? ' drp-bi-pane-collapsed' : ''}`} aria-labelledby={headingId}>
+  return <section ref={paneRef} tabIndex={-1} className={`drp-bi-pane ${className}${collapsed ? ' drp-bi-pane-collapsed' : ''}`} aria-labelledby={headingId}>
     <header className="drp-bi-pane-head">
       <h2 id={headingId}>{title}</h2>
       <button

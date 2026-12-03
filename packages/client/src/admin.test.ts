@@ -79,6 +79,17 @@ describe('Data Engineer client contracts', () => {
     const payload = fetcher.mock.calls.map(call => call[1].body ?? '').join('');
     for (const key of ['tenantId', 'connectionString', 'serverName', 'databaseName', 'password']) expect(payload).not.toContain(`"${key}"`);
   });
+  it('searches source objects with a POST body, never a query string (/v1 refuses query strings)', async () => {
+    const fetcher = vi.fn().mockImplementation(async () => new Response('[]'));
+    const client = new ReportingClient({ baseUrl: '/reporting', getAccessToken: () => 'host-token', fetch: fetcher });
+    await client.searchViewCandidates('hr prd', { objectType: 'procedure', search: ' BIReport_Employee% ' });
+    await client.searchViewCandidates('hr', { objectType: 'view', search: '  ' });
+    expect(fetcher.mock.calls.map(call => [call[0], call[1].method, JSON.parse(call[1].body)])).toEqual([
+      ['/reporting/v1/admin/sources/hr%20prd/view-candidates/search', 'POST', { objectType: 'procedure', search: 'BIReport_Employee%' }],
+      ['/reporting/v1/admin/sources/hr/view-candidates/search', 'POST', { objectType: 'view' }],
+    ]);
+  });
+
   it('manages groups with their role, members and grants only (ADR-031)', async () => {
     const fetcher = vi.fn().mockImplementation(async (_url: string, init: { method: string }) => init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}'));
     const client = new ReportingClient({ baseUrl: '/reporting', getAccessToken: () => 'host-token', fetch: fetcher });

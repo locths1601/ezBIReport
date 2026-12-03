@@ -44,7 +44,8 @@ public interface IDataSourceAdminService
     Task<DataSourceAccess> GetAccessAsync(RequestContext context, string alias, CancellationToken cancellationToken);
     Task<DataSourceAccess> SetAccessAsync(RequestContext context, string alias, UpdateDataSourceAccessRequest request, CancellationToken cancellationToken);
     Task<IReadOnlyList<DataSourceActivity>> ListActivityAsync(RequestContext context, string alias, CancellationToken cancellationToken);
-    Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, CancellationToken cancellationToken);
+    /// <summary>Objects the approval form offers. With a search (one object type, optional text) the list is cut to <see cref="DataSourceRules.MaxCandidateSearchResults"/> per type.</summary>
+    Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, ViewCandidateSearch? search, CancellationToken cancellationToken);
     Task<ApprovedViewSummary> RegisterViewAsync(RequestContext context, string alias, RegisterApprovedViewRequest request, CancellationToken cancellationToken);
     /// <summary>
     /// ADR-035 D1: rename an approved object (always allowed); change a procedure's default values only while no dataset

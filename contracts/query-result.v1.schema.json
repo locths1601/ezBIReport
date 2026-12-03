@@ -53,6 +53,12 @@
     },
     "hasMore": {
       "type": "boolean"
+    },
+    "dataAsOf": {
+      "description": "ADR-037: present when the result came from, or was built into, the design-time procedure cache: the UTC time the stored procedure ran.",
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
     }
   },
   "required": [

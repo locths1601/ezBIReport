@@ -225,7 +225,7 @@ function build(lang) {
   "expires_in": 900,
   "scope": "datasets:read query"
 }`);
-  note('info', ['Tip.', 'Cache the token and reuse it until about one minute before `expires_in` runs out. The token endpoint accepts 20 requests per minute per IP address, so asking for a new token on every call will be throttled.'],
+  note('info', ['Tip.', 'Cache the token and reuse it until about one minute before `expires_in` runs out. The token endpoint accepts 60 requests per minute per IP address by default, so asking for a new token on every call will be throttled.'],
     ['Lưu ý.', 'Lưu token lại và dùng lại cho đến khoảng một phút trước khi hết `expires_in`. Endpoint lấy token chỉ nhận 20 request mỗi phút cho mỗi địa chỉ IP, nên xin token mới ở mỗi lần gọi sẽ bị chặn.']);
   p('Errors from this endpoint follow the OAuth format `{"error": "...", "error_description": "..."}`:',
     'Lỗi của endpoint này theo định dạng OAuth `{"error": "...", "error_description": "..."}`:');
@@ -896,7 +896,7 @@ Content-Type: application/json
   table([0.55, 0.45], [
     ['Limit', 'Value'],
     ['Client access token lifetime', '15 minutes'],
-    ['Token endpoint (`/v1/auth/*`)', '20 requests / minute per IP address'],
+    ['Token endpoint (`/v1/auth/*`)', '60 requests / minute per IP address (default)'],
     ['Requests per API client', '120 / minute* (then 429, `Retry-After: 60`)'],
     ['Embed token lifetime', '5–720 minutes, default 120'],
     ['Requests per embed token', '600 / minute*'],

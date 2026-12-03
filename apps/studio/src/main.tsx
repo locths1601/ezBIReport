@@ -168,12 +168,19 @@ function App() {
   const [state, setState] = useState<Auth>({ kind: 'checking' });
   const [page, setPage] = useState<Page>('library');
   const [collapsed, setCollapsed] = useState(initialCollapsed);
+  // Remembers whether the sidebar was expanded before auto-collapsing for Reporting Studio.
+  const [studioAutoCollapsed, setStudioAutoCollapsed] = useState(false);
+  const [canManageData, setCanManageData] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [progress, setProgress] = useState<OnboardingProgress | null>(null);
   const [tourId, setTourId] = useState<string | null>(null);
   const [welcome, setWelcome] = useState(false);
-  // A view chosen on the Data sources page preselects it in the Data Engineer workspace.
-  const [startView, setStartView] = useState<{ id: string; key: number } | null>(null);
+  // A view or existing dataset chosen on the Data sources page opens directly in the Data Engineer workspace.
+  const [datasetLaunch, setDatasetLaunch] = useState<
+    | { kind: 'view'; approvedViewId: string; key: number }
+    | { kind: 'dataset'; draftId?: string | null; datasetId: string; key: number }
+    | null
+  >(null);
   // The Report library asks Reporting Studio to open a report or start a new one.
   const [studioRequest, setStudioRequest] = useState<StudioRequest | undefined>(undefined);
   const askStudio = useCallback((request: { action: 'open'; id: string } | { action: 'new' }) => {
@@ -230,11 +237,40 @@ function App() {
     setWelcome(!loaded.welcomed);
   }, [userKey]);
   const remember = useCallback((next: OnboardingProgress) => { setProgress(next); if (userKey) saveProgress(userKey, next); }, [userKey]);
-  const toggleSidebar = useCallback(() => setCollapsed(current => {
-    const next = !current;
-    try { globalThis.localStorage?.setItem(SIDEBAR_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
-    return next;
-  }), []);
+  const toggleSidebar = useCallback(() => {
+    setStudioAutoCollapsed(false);
+    setCollapsed(current => {
+      const next = !current;
+      try { globalThis.localStorage?.setItem(SIDEBAR_KEY, next ? '1' : '0'); } catch { /* not remembered */ }
+      return next;
+    });
+  }, []);
+  // Auto-collapse the sidebar rail inside Reporting Studio on standard desktop widths so the canvas keeps room.
+  useEffect(() => {
+    const width = globalThis.innerWidth || 1440;
+    if (page === 'studio') {
+      if (width > 760 && width <= 1536 && !collapsed) {
+        setStudioAutoCollapsed(true);
+        setCollapsed(true);
+      }
+    } else if (studioAutoCollapsed) {
+      setStudioAutoCollapsed(false);
+      setCollapsed(false);
+    }
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Hide Data Engineering navigation items & tours when the caller has no Data Engineer access (server still enforces on every route).
+  useEffect(() => {
+    if (state.kind !== 'ready' && state.kind !== 'token') { setCanManageData(true); return; }
+    if (state.kind === 'ready' && state.drp.current.workspace.isAdmin) { setCanManageData(true); return; }
+    const controller = new AbortController();
+    client.listDataSources(controller.signal)
+      .then(() => { if (!controller.signal.aborted) setCanManageData(true); })
+      .catch(reason => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof ReportingError && (reason.status === 403 || reason.status === 404)) setCanManageData(false);
+      });
+    return () => controller.abort();
+  }, [state, client]);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobileNavOpen(false); };
@@ -264,16 +300,30 @@ function App() {
   const ready = state.kind === 'ready' ? state : null;
   const workspace = ready?.drp.current.workspace;
   const isAdmin = !!workspace?.isAdmin;
-  const shown: Page = (page === 'users' || page === 'clients' || page === 'links') && !isAdmin ? 'library' : page;
+  const showDataNav = isAdmin || canManageData;
+  const shown: Page = ((page === 'users' || page === 'clients' || page === 'links') && !isAdmin)
+    || ((page === 'sources' || page === 'datasets') && !showDataNav)
+    ? 'library'
+    : page;
   const nav = (target: Page, icon: NavIconKind, label: string, onClick?: () => void) => <button className={`drp-nav-item ${shown === target ? 'active' : ''}`} onClick={() => { setMobileNavOpen(false); if (onClick) onClick(); else setPage(target); }} aria-current={shown === target ? 'page' : undefined} title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}><span className="drp-nav-icon" aria-hidden="true"><NavIcon kind={icon} /></span><span className="drp-nav-text">{label}</span></button>;
   const name = ready?.session.user.displayName ?? t('tokenSession');
   const key = (item: AuthWorkspace) => `${item.tenantId}/${item.appId}`;
-  const tours = toursFor(isAdmin, locale);
+  const tours = toursFor(isAdmin, locale, showDataNav);
   const activeTour = tours.find(item => item.id === tourId) ?? null;
-  const startTour = (id: string) => { setWelcome(false); if (progress && !progress.welcomed) remember({ ...progress, welcomed: true }); setTourId(id); };
-  const pages: readonly Page[] = isAdmin ? ['library', 'studio', 'sources', 'datasets', 'users', 'clients', 'links'] : ['library', 'studio', 'sources', 'datasets'];
+  const startTour = (id: string) => {
+    setWelcome(false);
+    if (progress && !progress.welcomed) remember({ ...progress, welcomed: true });
+    if (id === 'build') askStudio({ action: 'new' });
+    setTourId(id);
+  };
+  const pages: readonly Page[] = [
+    'library',
+    'studio',
+    ...(showDataNav ? (['sources', 'datasets'] as const) : []),
+    ...(isAdmin ? (['users', 'clients', 'links'] as const) : []),
+  ];
 
-  return <div className={`drp-app${collapsed ? ' drp-app-collapsed' : ''}${mobileNavOpen ? ' drp-mobile-nav-open' : ''}`}>
+  return <div className={`drp-app${collapsed ? ' drp-app-collapsed' : ''}${mobileNavOpen ? ' drp-mobile-nav-open' : ''}${shown === 'studio' ? ' drp-app-studio' : ''}`}>
     {mobileNavOpen && <div className="drp-sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNavOpen(false)} />}
     <aside id="drp-app-sidebar" className="drp-app-sidebar" aria-label={t('sidebar')}>
     <div className="drp-brand"><span className="drp-brand-symbol" aria-hidden="true">◈</span><span className="drp-nav-text">ezBIReport</span>
@@ -282,8 +332,8 @@ function App() {
     <nav aria-label={t('mainNav')}>
       <div className="drp-nav-label">{t('nav.build')}</div>
       {nav('library', 'library', t('page.library'))}{nav('studio', 'studio', t('page.studio'))}
-      <div className="drp-nav-label">{t('nav.data')}</div>
-      {nav('sources', 'sources', t('page.sources'))}{nav('datasets', 'datasets', t('page.datasets'), () => { setStartView(null); setPage('datasets'); })}
+      {showDataNav && <><div className="drp-nav-label">{t('nav.data')}</div>
+      {nav('sources', 'sources', t('page.sources'))}{nav('datasets', 'datasets', t('page.datasets'), () => { setDatasetLaunch(null); setPage('datasets'); })}</>}
       {isAdmin && <><div className="drp-nav-label">{t('nav.admin')}</div>{nav('users', 'users', t('page.users'))}{nav('clients', 'clients', t('page.clients'))}{nav('links', 'links', t('page.links'))}</>}
       {import.meta.env.DEV && <a className="drp-nav-item drp-nav-dev" href="http://localhost:5174" title={collapsed ? t('openHostDemo') : undefined}><span className="drp-nav-icon" aria-hidden="true"><NavIcon kind="external" /></span><span className="drp-nav-text">{t('hostDemo')}</span></a>}
     </nav>
@@ -306,8 +356,8 @@ function App() {
         <span className="drp-avatar" aria-label={name}>{initials(name)}</span></div></header>
       <main className="drp-app-content" key={workspace ? key(workspace) : 'session'}>
         {/* Reporting Studio stays mounted while other pages are open, so an unsaved draft is not lost. */}
-        <div className="drp-studio-host" hidden={shown !== 'studio'} aria-hidden={shown !== 'studio' || undefined}><ReportStudio client={client} showEmbed showPublishToWeb={isAdmin} showLibrary={false} request={studioRequest} /></div>
-        {shown === 'studio' ? null : shown === 'library' ? <ReportLibrary client={client} showEmbed showPublishToWeb={isAdmin} onEdit={id => askStudio({ action: 'open', id })} onNew={() => askStudio({ action: 'new' })} /> : shown === 'sources' ? <DataSourceManager client={client} onCreateDataset={id => { setStartView(current => ({ id, key: (current?.key ?? 0) + 1 })); setPage('datasets'); }} /> : shown === 'users' ? <UserAccessManager client={client} currentUserId={ready?.session.user.id} /> : shown === 'clients' ? <ApiClientManager client={client} docsUrl={`${apiBase}/docs/`} /> : shown === 'links' ? <PublicLinkManager client={client} /> : <DatasetManager key={startView?.key ?? 0} client={client} initialApprovedViewId={startView?.id} />}
+        <div className="drp-studio-host" hidden={shown !== 'studio'} aria-hidden={shown !== 'studio' || undefined}><ReportStudio client={client} showEmbed showPublishToWeb={isAdmin} showLibrary={false} startMode="hub" request={studioRequest} /></div>
+        {shown === 'studio' ? null : shown === 'library' ? <ReportLibrary client={client} showEmbed showPublishToWeb={isAdmin} onEdit={id => askStudio({ action: 'open', id })} onNew={() => askStudio({ action: 'new' })} /> : shown === 'sources' ? <DataSourceManager client={client} onCreateDataset={id => { setDatasetLaunch(current => ({ kind: 'view', approvedViewId: id, key: (current?.key ?? 0) + 1 })); setPage('datasets'); }} onOpenDataset={target => { setDatasetLaunch(current => ({ kind: 'dataset', draftId: target.draftId, datasetId: target.datasetId, key: (current?.key ?? 0) + 1 })); setPage('datasets'); }} /> : shown === 'users' ? <UserAccessManager client={client} currentUserId={ready?.session.user.id} /> : shown === 'clients' ? <ApiClientManager client={client} docsUrl={`${apiBase}/docs/`} /> : shown === 'links' ? <PublicLinkManager client={client} /> : <DatasetManager key={datasetLaunch?.key ?? 0} client={client} initialApprovedViewId={datasetLaunch?.kind === 'view' ? datasetLaunch.approvedViewId : undefined} initialDataset={datasetLaunch?.kind === 'dataset' ? { draftId: datasetLaunch.draftId, datasetId: datasetLaunch.datasetId } : undefined} allowAccess={isAdmin} currentUserId={ready?.session.user.id} />}
       </main></div>
     {welcome && progress && !activeTour && <OnboardingWelcome name={name.split(' ').at(-1) ?? name} tours={tours} suggested="basics" onStart={startTour} onSkip={() => { setWelcome(false); remember({ ...progress, welcomed: true }); }} />}
     {activeTour && progress && <GuidedTour key={activeTour.id} tour={activeTour} onNavigate={target => { setMobileNavOpen(false); if ((pages as readonly string[]).includes(target)) setPage(target as Page); }}

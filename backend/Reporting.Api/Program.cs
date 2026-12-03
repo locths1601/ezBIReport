@@ -123,13 +123,24 @@ public static partial class ApiBootstrap
         builder.Services.AddSingleton(services => new SqlDatasetSchemaInspector(
             services.GetRequiredService<SqlMetadataConnectionFactory>(),
             services.GetRequiredService<IConnectionSecretProvider>(), allowInsecure));
+        // ADR-037: design-time cache of stored-procedure results (opt-in per query with sourceCache). On by default;
+        // a source still runs live until its DBA set up reporting_cache and it has an Excel import writer.
+        var procedureCacheEnabled = builder.Configuration.GetValue<bool?>("ProcedureCache:Enabled") ?? true;
+        if (procedureCacheEnabled)
+        {
+            builder.Services.AddSingleton(services => new SqlProcedureResultCache(
+                services.GetRequiredService<SqlMetadataConnectionFactory>(),
+                services.GetRequiredService<IConnectionSecretProvider>(), allowInsecure));
+            builder.Services.AddHostedService<ProcedureCacheCleanup>();
+        }
         builder.Services.AddSingleton<IQueryExecutor>(services => new SqlQueryExecutor(
             services.GetRequiredService<IDatasetCatalog>(),
             services.GetRequiredService<IDatasetSourceRepository>(),
             services.GetRequiredService<ITenantConnectionFactory>(),
             services.GetRequiredService<SqlDatasetSchemaInspector>(),
             queryTimeout,
-            queryConcurrency));
+            queryConcurrency,
+            resultCache: procedureCacheEnabled ? services.GetRequiredService<SqlProcedureResultCache>() : null));
         builder.Services.AddSingleton<IArtifactStore>(services => new SqlArtifactStore(
             services.GetRequiredService<SqlMetadataConnectionFactory>(),
             services.GetRequiredService<IDatasetCatalog>(),

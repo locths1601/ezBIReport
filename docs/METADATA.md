@@ -138,6 +138,23 @@ TASK-006 checks approval/schema compatibility before SQL execution.
 
 The migration uses a Serializable transaction, XACT_ABORT, a transaction-owned sp_getapplock (15-second lock wait), bounded 30-second SQL commands, bounded connection setup and cancellation. The CLI has a two-minute total bound and accepts Ctrl+C. Apply errors print a generic message rather than the provider exception or connection details. Investigate with approved administrative tooling and redacted diagnostics.
 
+## Procedure result cache (ADR-037, migration 019)
+
+`drp.ProcedureResultCache` registers design-time copies of stored-procedure results kept in the tenant source database
+as `reporting_cache.t_<CacheId N>`. Columns: `CacheId`, `TenantId`, `AppId`, `SourceAlias`, `DatasetId`, `DatasetVersion`,
+`KeyHash` (SHA-256 of tenant, app, dataset, version, published schema hash and the effective parameter values), `Status`
+(`building`, `ready`, `dropping`), `RowCount`, `CreatedUtc`, `BuiltUtc` (when the procedure ran), `ExpiresUtc` (BuiltUtc + 10 min).
+A filtered unique index allows one `building`/`ready` row per (tenant, source, key). No foreign keys, so a cache row never
+blocks removing a dataset, source or workspace; the API's cleanup job deletes rows it has dropped and forgets rows of a
+removed source after a day. `drp_runtime` has SELECT, INSERT, UPDATE and DELETE on it. Rollback: `019_procedure_cache.down.sql`
+drops the registry; cache tables left in tenant databases are removed with `database/tenant/reporting_cache.down.sql`.
+
+Tenant databases are set up by their DBA with `database/tenant/reporting_cache.sql` (set `@Writer` to the Excel import writer's
+database user and `@ReaderRole`, default `drp_query_reader`). The script creates a login-less owner `drp_cache_owner` and the
+schema `reporting_cache` owned by it (no ownership chain to `dbo`), grants the writer CREATE TABLE plus ALTER, INSERT, SELECT,
+REFERENCES and VIEW DEFINITION on that schema only, and the reader role SELECT on it. It refuses `dbo` or a db_owner member as
+the writer. Until it has run, or without an Excel import writer, the source keeps running procedures live.
+
 ## Runtime permissions
 
 The migrations create drp_runtime with SELECT on its metadata tables/ledger and

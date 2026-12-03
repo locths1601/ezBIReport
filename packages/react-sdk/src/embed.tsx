@@ -14,7 +14,7 @@ import { embedMessages } from './i18n/messages/embed';
 export type EmbedLocation = { kind: 'token'; artifactId: string; token: string } | { kind: 'public'; secret: string };
 
 /** What the page shows about the token. Decoded only for display; the server checks the signature and every claim. */
-export interface EmbedClaims { expiresAt: number; allowExport: boolean; lockedFields: string[]; lockedParameters: string[]; isPublic: boolean; viewerFields: string[] }
+export interface EmbedClaims { expiresAt: number; allowExport: boolean; lockedFields: string[]; lockedParameters: string[]; isPublic: boolean; viewerFields: string[]; artifactId?: string }
 
 const PUBLIC_PATH = /^\/p\/(drpl_[A-Za-z0-9_-]{43})$/;
 
@@ -47,6 +47,7 @@ export function decodeEmbedClaims(token: string): EmbedClaims | null {
     return {
       expiresAt: claims.exp * 1000, allowExport: claims.exp_ok === 'true', lockedFields: list(claims.flt, 'field'), lockedParameters: list(claims.prm, 'name'),
       isPublic: claims.src === 'public', viewerFields: Array.isArray(viewerFields) ? viewerFields.filter((item): item is string => typeof item === 'string') : [],
+      ...(typeof claims.art === 'string' ? { artifactId: claims.art } : {}),
     };
   } catch { return null; }
 }
@@ -81,10 +82,37 @@ export function EmbeddedReport(props: EmbeddedReportProps) {
   return location.kind === 'public' ? <PublicReport {...props} secret={location.secret} /> : <TokenReport {...props} artifactId={location.artifactId} token={location.token} />;
 }
 
+/** Posts a non-sensitive lifecycle or height event to the framing host page when embedded in an iframe. */
+function notifyParent(payload: Record<string, unknown>) {
+  try {
+    if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+      window.parent.postMessage(payload, '*');
+    }
+  } catch { /* cross-origin parent messaging blocked by host sandbox */ }
+}
+
 function Viewer({ client, artifactId, claims }: { client: ReportingClient; artifactId: string; claims: EmbedClaims }) {
   const t = useT(embedMessages);
   const common = useT(commonMessages);
-  return <main className="drp drp-embed">
+  const containerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    notifyParent({ type: 'ezbi:ready', artifactId });
+    const element = containerRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let lastHeight = 0;
+    const reportHeight = () => {
+      const next = Math.ceil(element.scrollHeight);
+      if (next > 0 && next !== lastHeight) {
+        lastHeight = next;
+        notifyParent({ type: 'ezbi:resize', artifactId, height: next });
+      }
+    };
+    reportHeight();
+    const observer = new ResizeObserver(reportHeight);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [artifactId]);
+  return <main ref={containerRef} className="drp drp-embed">
     <ReportingErrorBoundary fallback={(error, retry) => <div className="drp-notice drp-notice-error" role="alert"><strong>{t('cannotShow')}</strong><p>{error.message}</p><button className="drp-button drp-button-small" onClick={retry}>{common('tryAgain')}</button></div>}>
       <ReportViewer client={client} artifactId={artifactId} allowExport={claims.allowExport} lockedFields={claims.lockedFields} lockedParameters={claims.lockedParameters}
         allowParameters={!claims.isPublic} {...(claims.isPublic ? { filterableFields: claims.viewerFields } : {})} />
@@ -92,9 +120,10 @@ function Viewer({ client, artifactId, claims }: { client: ReportingClient; artif
   </main>;
 }
 
-/** ADR-028: an embed link minted by the host's server. */
-function TokenReport({ artifactId, token, baseUrl = '', onTokenRead, now = Date.now, fetch }: EmbeddedReportProps & { artifactId: string; token: string }) {
-  const claims = useMemo(() => decodeEmbedClaims(token), [token]);
+/** ADR-028: an embed link minted by the host's server. Supports silent token refresh via `postMessage({ type: 'ezbi:token', token })` from the parent frame. */
+function TokenReport({ artifactId, token: initialToken, baseUrl = '', onTokenRead, now = Date.now, fetch }: EmbeddedReportProps & { artifactId: string; token: string }) {
+  const [activeToken, setActiveToken] = useState(initialToken);
+  const claims = useMemo(() => decodeEmbedClaims(activeToken), [activeToken]);
   const t = useT(embedMessages);
   // Read when the token runs out, so a language change does not rebuild the client.
   const expiredText = useRef('');
@@ -102,17 +131,39 @@ function TokenReport({ artifactId, token, baseUrl = '', onTokenRead, now = Date.
   const [expired, setExpired] = useState(() => claims !== null && claims.expiresAt <= now());
   useEffect(() => { onTokenRead?.(); }, [onTokenRead]);
   useEffect(() => {
-    if (!claims || expired) return;
-    const timer = setTimeout(() => setExpired(true), Math.min(Math.max(claims.expiresAt - now(), 0), 2_147_000_000));
+    if (!claims) return;
+    if (claims.expiresAt <= now()) { setExpired(true); notifyParent({ type: 'ezbi:expired', artifactId }); return; }
+    setExpired(false);
+    const timer = setTimeout(() => {
+      setExpired(true);
+      notifyParent({ type: 'ezbi:expired', artifactId });
+    }, Math.min(Math.max(claims.expiresAt - now(), 0), 2_147_000_000));
     return () => clearTimeout(timer);
-  }, [claims, expired, now]);
+  }, [claims, artifactId, now]);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      const data = event.data as { type?: unknown; token?: unknown } | null;
+      if (!data || data.type !== 'ezbi:token' || typeof data.token !== 'string') return;
+      const nextToken = data.token.trim();
+      if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(nextToken) || nextToken.length > 8192) return;
+      const nextClaims = decodeEmbedClaims(nextToken);
+      if (!nextClaims || nextClaims.isPublic || nextClaims.expiresAt <= now()) return;
+      if (nextClaims.artifactId && nextClaims.artifactId !== artifactId) return;
+      setActiveToken(nextToken);
+      setExpired(false);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [artifactId, now]);
   const client = useMemo(() => new ReportingClient({
     baseUrl, ...(fetch ? { fetch } : {}),
     getAccessToken: () => {
-      if (claims && claims.expiresAt <= now()) { setExpired(true); return Promise.reject(new ReportingError(401, 'embed_expired', expiredText.current)); }
-      return token;
+      if (claims && claims.expiresAt <= now()) { setExpired(true); notifyParent({ type: 'ezbi:expired', artifactId }); return Promise.reject(new ReportingError(401, 'embed_expired', expiredText.current)); }
+      return activeToken;
     },
-  }), [token, claims, baseUrl, now, fetch]);
+  }), [activeToken, claims, baseUrl, now, fetch, artifactId]);
   if (!claims) return <Unavailable text={t('incompleteLink')} />;
   if (expired) return <main className="drp drp-embed"><div className="drp-notice" role="status"><strong>{t('expiredTitle')}</strong><p>{t('expiredHint')}</p></div></main>;
   return <Viewer client={client} artifactId={artifactId} claims={claims} />;

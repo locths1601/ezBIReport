@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { OptionSelect } from './ui';
 import { translate, useT, type DrpLocale, type MessageKey, type Params, type Translate } from './i18n/core';
 import { reportDesignerMessages } from './i18n/messages/reportDesigner';
-import type { DragEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
-import type { Aggregation, DatasetDefinition, DatasetField, DataType, QueryFilter, QuerySort, ReportColumnFormat, ReportCurrencyCode, ReportPageV2 } from '@drp/contracts';
+import type { CSSProperties, DragEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
+import type { Aggregation, DatasetDefinition, DatasetField, DataType, QueryFilter, QuerySort, ReportColumnFormat, ReportCurrencyCode, ReportPageV2, ReportPaperSize } from '@drp/contracts';
 
 // Building blocks for the paginated Report Designer. Everything here edits the existing
 // report v2 / query.v1 contracts only: no new wire fields are introduced.
@@ -25,7 +25,35 @@ export interface ReportColumn { id: string; label: string; dataType: DataType; r
 export type InspectorTab = 'columns' | 'filters' | 'groups' | 'page';
 
 export const FIELD_DRAG_TYPE = 'application/x-drp-field';
-const COLUMN_DRAG_TYPE = 'application/x-drp-column';
+export const COLUMN_DRAG_TYPE = 'application/x-drp-column';
+
+/**
+ * The field being dragged from the explorer. It lives outside React state on purpose: only the
+ * few drop targets that highlight subscribe to it, so starting a drag no longer re-renders the
+ * whole designer (field list, inspector and a preview of up to 500 rows).
+ */
+export type DraggedField = Pick<DatasetField, 'id' | 'role'>;
+let activeDraggedField: DraggedField | null = null;
+const dragListeners = new Set<() => void>();
+function subscribeDraggedField(listener: () => void) { dragListeners.add(listener); return () => { dragListeners.delete(listener); }; }
+export function getActiveDraggedField(): DraggedField | null { return activeDraggedField; }
+export function getActiveDraggedFieldId(): string | null { return activeDraggedField?.id ?? null; }
+export function setActiveDraggedField(field: DraggedField | null): void {
+  if (activeDraggedField === field) return;
+  activeDraggedField = field;
+  for (const listener of [...dragListeners]) listener();
+}
+/** Re-renders the caller only when a field drag starts or ends. */
+export function useDraggedField(): DraggedField | null {
+  return useSyncExternalStore(subscribeDraggedField, getActiveDraggedField, () => null);
+}
+
+/** A callback whose identity never changes but always calls the latest `fn`, so memoised children keep equal props. */
+export function useStableCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn);
+  useLayoutEffect(() => { ref.current = fn; });
+  return useCallback((...args: A) => ref.current(...args), []);
+}
 /**
  * English aggregation names, for callers outside this module (studio, visual designer) that
  * have not moved to the catalog yet. Inside the designer the names come from `aggregation.*`.
@@ -221,11 +249,13 @@ export interface FieldExplorerProps {
   disabled: boolean;
   onSearch: (value: string) => void;
   onToggle: (field: DatasetField) => void;
+  /** Called when a field starts or stops being dragged so drop targets can highlight immediately. */
+  onFieldDragChange?: (field: DatasetField | null) => void;
   /** `visual` words the explorer for adding fields to the selected dashboard visual. */
   target?: 'report' | 'visual';
 }
 
-export function FieldExplorer({ dataset, dimensions, measures, search, disabled, onSearch, onToggle, target = 'report' }: FieldExplorerProps) {
+export const FieldExplorer = memo(function FieldExplorer({ dataset, dimensions, measures, search, disabled, onSearch, onToggle, onFieldDragChange, target = 'report' }: FieldExplorerProps) {
   const t = useT(reportDesignerMessages);
   const destination = t(target === 'visual' ? 'explorer.destinationVisual' : 'explorer.destinationReport');
   const needle = search.trim().toLowerCase();
@@ -255,7 +285,25 @@ export function FieldExplorer({ dataset, dimensions, measures, search, disabled,
             if (field.filterable) facts.push(t('explorer.canFilter'));
             if (field.sortable) facts.push(t('explorer.canSort'));
             const tip = `${facts.join(' · ')}. ${added ? t('explorer.clickRemove', { destination }) : t('explorer.clickAdd', { destination })}`;
-            return <li key={field.id}>
+            return <li
+              key={field.id}
+              className="drp-field-li"
+              draggable={!disabled}
+              onDragStart={event => {
+                if (disabled) { event.preventDefault(); return; }
+                setActiveDraggedField(field);
+                onFieldDragChange?.(field);
+                try {
+                  event.dataTransfer.setData(FIELD_DRAG_TYPE, field.id);
+                  event.dataTransfer.setData('text/plain', field.label);
+                  event.dataTransfer.effectAllowed = 'copyMove';
+                } catch { /* fallback uses the active dragged field */ }
+              }}
+              onDragEnd={() => {
+                setActiveDraggedField(null);
+                onFieldDragChange?.(null);
+              }}
+            >
               <button
                 type="button"
                 className={`drp-field-row${added ? ' added' : ''}`}
@@ -263,10 +311,9 @@ export function FieldExplorer({ dataset, dimensions, measures, search, disabled,
                 aria-label={t('explorer.fieldLabel', { label: field.label, type: t(`type.${field.dataType}`) })}
                 title={tip}
                 disabled={disabled}
-                draggable={!disabled && !added}
-                onDragStart={event => { event.dataTransfer.setData(FIELD_DRAG_TYPE, field.id); event.dataTransfer.setData('text/plain', field.label); event.dataTransfer.effectAllowed = 'copy'; }}
                 onClick={() => onToggle(field)}
               >
+                <span className="drp-field-grip" aria-hidden="true">⠿</span>
                 <FieldTypeChip dataType={field.dataType} />
                 <span className="drp-field-row-name">{field.label}</span>
                 <span className="drp-field-row-action" aria-hidden="true">{added ? '✓' : '+'}</span>
@@ -278,7 +325,7 @@ export function FieldExplorer({ dataset, dimensions, measures, search, disabled,
     })}
     {visibleCount === 0 && <p className="drp-muted drp-field-none" role="status">{t('explorer.noMatch', { search })}</p>}
   </div>;
-}
+});
 
 // ─── Report tools palette ───────────────────────────────────────────────────
 
@@ -364,30 +411,209 @@ export interface ColumnsPanelProps {
 }
 
 function isFieldDrag(event: DragEvent) {
-  return Array.from(event.dataTransfer.types).includes(FIELD_DRAG_TYPE);
+  return !!activeDraggedField || Array.from(event.dataTransfer?.types ?? []).includes(FIELD_DRAG_TYPE);
 }
 
 export function useFieldDrop(onDropField: (fieldId: string) => void, disabled: boolean) {
   const [over, setOver] = useState(false);
+  const depth = useRef(0);
   return {
     over,
     handlers: {
+      onDragEnter: (event: DragEvent) => {
+        if (disabled || !isFieldDrag(event)) return;
+        event.preventDefault();
+        depth.current += 1;
+        setOver(true);
+      },
       onDragOver: (event: DragEvent) => {
         if (disabled || !isFieldDrag(event)) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = 'copy';
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
         if (!over) setOver(true);
       },
-      onDragLeave: () => setOver(false),
+      onDragLeave: (event: DragEvent) => {
+        if (disabled) return;
+        depth.current = Math.max(0, depth.current - 1);
+        const related = event.relatedTarget as Node | null;
+        if (depth.current === 0 || (related && !event.currentTarget.contains(related))) {
+          depth.current = 0;
+          setOver(false);
+        }
+      },
       onDrop: (event: DragEvent) => {
+        depth.current = 0;
         setOver(false);
         if (disabled || !isFieldDrag(event)) return;
         event.preventDefault();
-        const fieldId = event.dataTransfer.getData(FIELD_DRAG_TYPE);
+        const fieldId = event.dataTransfer?.getData(FIELD_DRAG_TYPE) || getActiveDraggedFieldId() || '';
+        setActiveDraggedField(null);
         if (fieldId) onDropField(fieldId);
       },
     },
   };
+}
+
+/**
+ * The report page as a field drop target. Its highlight state lives here, so entering or leaving
+ * the page while dragging re-renders this wrapper only: `children` is the same element the
+ * designer rendered last time, and React skips it.
+ */
+export function ReportPaperDropZone({ className, style, label, overlay, disabled, onDropField, children }: {
+  className: string;
+  style?: CSSProperties;
+  label: string;
+  overlay: string;
+  disabled: boolean;
+  onDropField: (fieldId: string) => void;
+  children: ReactNode;
+}) {
+  const drop = useFieldDrop(onDropField, disabled);
+  const dragged = useDraggedField();
+  return <div
+    className={`${className}${dragged && !disabled ? ' drp-paper-drag-candidate' : ''}${drop.over ? ' drp-paper-drop' : ''}`}
+    role="region"
+    aria-label={label}
+    style={style}
+    {...drop.handlers}
+  >
+    {children}
+    {drop.over && <div className="drp-paper-drop-overlay" aria-hidden="true">{overlay}</div>}
+  </div>;
+}
+
+// ─── Interactive table builder shelf (direct drag-and-drop above the report table) ──
+
+export interface TableBuilderShelfProps {
+  columns: ReportColumn[];
+  disabled: boolean;
+  onDropField: (fieldId: string, insertIndex?: number) => void;
+  onMove: (column: ReportColumn, toIndex: number) => void;
+  onRemove: (column: ReportColumn) => void;
+  onClearAll?: () => void;
+}
+
+export function TableBuilderShelf({ columns, disabled, onDropField, onMove, onRemove, onClearAll }: TableBuilderShelfProps) {
+  const t = useT(reportDesignerMessages);
+  const draggingField = useDraggedField();
+  const [dragColumn, setDragColumn] = useState<string | null>(null);
+  const [overZone, setOverZone] = useState<'dimension' | 'measure' | null>(null);
+  const [overChipId, setOverChipId] = useState<string | null>(null);
+  const zones: { role: 'dimension' | 'measure'; label: string; placeholder: string }[] = [
+    { role: 'dimension', label: t('shelf.rowsLabel'), placeholder: t('shelf.dropRow') },
+    { role: 'measure', label: t('shelf.valuesLabel'), placeholder: t('shelf.dropValue') },
+  ];
+
+  function acceptsDrag(event: DragEvent): boolean {
+    if (disabled) return false;
+    return isFieldDrag(event) || !!dragColumn || Array.from(event.dataTransfer?.types ?? []).includes(COLUMN_DRAG_TYPE);
+  }
+
+  return <div className={`drp-table-shelf${draggingField ? ' drp-shelf-dragging' : ''}`} role="region" aria-label={t('shelf.label')}>
+    <div className="drp-table-shelf-head">
+      <span className="drp-table-shelf-tip">{t('shelf.dragTip')}</span>
+      {columns.length > 0 && onClearAll && (
+        <button type="button" className="drp-button-ghost drp-table-shelf-clear" disabled={disabled} onClick={onClearAll}>{t('shelf.clearAll')}</button>
+      )}
+    </div>
+    <div className="drp-table-shelf-zones">
+      {zones.map(zone => {
+        const items = columns.filter(column => column.role === zone.role);
+        const matchingDrag = draggingField?.role === zone.role;
+        const zoneActive = overZone === zone.role;
+        return <div
+          key={zone.role}
+          className={`drp-shelf-zone${matchingDrag ? ' is-candidate' : ''}${zoneActive ? ' is-over' : ''}`}
+          aria-label={zone.label}
+          onDragOver={event => {
+            if (!acceptsDrag(event)) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = dragColumn ? 'move' : 'copy';
+            if (overZone !== zone.role) setOverZone(zone.role);
+          }}
+          onDragLeave={event => {
+            const related = event.relatedTarget as Node | null;
+            if (!related || !event.currentTarget.contains(related)) {
+              setOverZone(current => current === zone.role ? null : current);
+              setOverChipId(null);
+            }
+          }}
+          onDrop={event => {
+            setOverZone(null);
+            setOverChipId(null);
+            if (disabled) return;
+            event.preventDefault();
+            const movedId = event.dataTransfer?.getData(COLUMN_DRAG_TYPE) || dragColumn || '';
+            setDragColumn(null);
+            if (movedId) {
+              const source = columns.find(item => item.id === movedId);
+              if (source && source.role === zone.role && items.length > 0) onMove(source, items.length - 1);
+              return;
+            }
+            const fieldId = event.dataTransfer?.getData(FIELD_DRAG_TYPE) || getActiveDraggedFieldId() || '';
+            setActiveDraggedField(null);
+            if (fieldId) onDropField(fieldId);
+          }}
+        >
+          <span className="drp-shelf-zone-label">{zone.label}</span>
+          <div className="drp-shelf-chips">
+            {items.map((column, position) => <span
+              key={column.id}
+              className={`drp-shelf-chip drp-shelf-chip-${column.role}${dragColumn === column.id ? ' dragging' : ''}${overChipId === column.id ? ' drop-before' : ''}`}
+              draggable={!disabled}
+              onDragStart={event => {
+                if (disabled) { event.preventDefault(); return; }
+                setDragColumn(column.id);
+                try {
+                  event.dataTransfer.setData(COLUMN_DRAG_TYPE, column.id);
+                  event.dataTransfer.effectAllowed = 'move';
+                } catch { /* fallback uses dragColumn */ }
+              }}
+              onDragEnd={() => { setDragColumn(null); setOverZone(null); setOverChipId(null); }}
+              onDragOver={event => {
+                if (!acceptsDrag(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (overChipId !== column.id) setOverChipId(column.id);
+                if (overZone !== zone.role) setOverZone(zone.role);
+              }}
+              onDrop={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                setOverZone(null);
+                setOverChipId(null);
+                if (disabled) return;
+                const movedId = event.dataTransfer?.getData(COLUMN_DRAG_TYPE) || dragColumn || '';
+                setDragColumn(null);
+                if (movedId) {
+                  if (movedId !== column.id) {
+                    const source = columns.find(item => item.id === movedId);
+                    if (source && source.role === column.role) onMove(source, position);
+                  }
+                  return;
+                }
+                const fieldId = event.dataTransfer?.getData(FIELD_DRAG_TYPE) || getActiveDraggedFieldId() || '';
+                setActiveDraggedField(null);
+                if (fieldId) onDropField(fieldId, position);
+              }}
+            >
+              <span className="drp-shelf-chip-grip" aria-hidden="true">⠿</span>
+              <span className="drp-shelf-chip-text">{column.label}</span>
+              <button
+                type="button"
+                className="drp-shelf-chip-remove"
+                aria-label={t('shelf.removeChip', { label: column.label })}
+                title={t('columns.removeTitle')}
+                disabled={disabled}
+                onClick={() => onRemove(column)}
+              >✕</button>
+            </span>)}
+            <span className="drp-shelf-drop-slot" aria-hidden="true">{zone.placeholder}</span>
+          </div>
+        </div>;
+      })}
+    </div>
+  </div>;
 }
 
 export function ColumnsPanel(props: ColumnsPanelProps) {
@@ -612,38 +838,196 @@ export function FiltersPanel({ dataset, drafts, sort, columns, limit, disabled, 
   </div>;
 }
 
-// ─── Page panel ─────────────────────────────────────────────────────────────
+// ─── Page setup ─────────────────────────────────────────────────────────────
+
+/** ADR-036: portrait width × height in millimetres of each preset paper size. */
+export const PAPER_SIZES: Record<Exclude<ReportPaperSize, 'custom'>, { widthMm: number; heightMm: number }> = {
+  A4: { widthMm: 210, heightMm: 297 },
+  A3: { widthMm: 297, heightMm: 420 },
+  A5: { widthMm: 148, heightMm: 210 },
+  Letter: { widthMm: 215.9, heightMm: 279.4 },
+  Legal: { widthMm: 215.9, heightMm: 355.6 },
+};
+export const PAPER_SIZE_IDS: readonly ReportPaperSize[] = ['A4', 'A3', 'A5', 'Letter', 'Legal', 'custom'];
+export const CUSTOM_PAGE_MM = { min: 100, max: 600 } as const;
+export const MARGIN_MM = { min: 5, max: 40 } as const;
+export type MeasureUnit = 'mm' | 'in';
+
+/** The page as printed (after orientation), in millimetres. */
+export function pageDimensionsMm(page: Pick<ReportPageV2, 'size' | 'orientation' | 'widthMm' | 'heightMm'>): { widthMm: number; heightMm: number } {
+  const base = page.size === 'custom' && page.widthMm && page.heightMm
+    ? { widthMm: page.widthMm, heightMm: page.heightMm }
+    : PAPER_SIZES[page.size === 'custom' ? 'A4' : page.size] ?? PAPER_SIZES.A4;
+  return page.orientation === 'landscape' ? { widthMm: base.heightMm, heightMm: base.widthMm } : base;
+}
+
+/** Custom dimensions belong to a custom page only (ADR-036); drops them from a preset page. */
+export function normalizePage(page: ReportPageV2): ReportPageV2 {
+  if (page.size === 'custom') return page;
+  const { widthMm: _width, heightMm: _height, ...rest } = page;
+  return rest;
+}
+
+/** Switches paper size: a custom page starts from the current size; a preset drops custom dimensions. */
+export function withPaperSize(page: ReportPageV2, size: ReportPaperSize): ReportPageV2 {
+  const rest = normalizePage({ ...page, size: 'A4' });
+  if (size !== 'custom') return { ...rest, size };
+  const current = page.size === 'custom' && page.widthMm && page.heightMm ? { widthMm: page.widthMm, heightMm: page.heightMm } : PAPER_SIZES[page.size === 'custom' ? 'A4' : page.size];
+  const clamp = (mm: number) => Math.min(CUSTOM_PAGE_MM.max, Math.max(CUSTOM_PAGE_MM.min, Math.round(mm)));
+  return { ...rest, size, widthMm: clamp(current.widthMm), heightMm: clamp(current.heightMm) };
+}
+
+function formatMeasure(mm: number, unit: MeasureUnit): string {
+  if (unit === 'mm') return String(Math.round(mm * 10) / 10);
+  return String(Math.round((mm / 25.4) * 100) / 100);
+}
+function parseMeasure(text: string, unit: MeasureUnit): number | null {
+  const trimmed = text.trim().replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return unit === 'mm' ? Math.round(value) : Math.round(value * 25.4);
+}
+
+const UNIT_STORAGE_KEY = 'drp:report-page-unit';
+/** The unit the designer shows measures in. Display only: the report always stores whole millimetres. */
+export function useMeasureUnit(): [MeasureUnit, (unit: MeasureUnit) => void] {
+  const [unit, setUnit] = useState<MeasureUnit>(() => {
+    try { return window.localStorage.getItem(UNIT_STORAGE_KEY) === 'in' ? 'in' : 'mm'; } catch { return 'mm'; }
+  });
+  const change = useCallback((next: MeasureUnit) => {
+    setUnit(next);
+    try { window.localStorage.setItem(UNIT_STORAGE_KEY, next); } catch { /* preference only */ }
+  }, []);
+  return [unit, change];
+}
+
+/**
+ * A length input in the chosen unit. It commits whole millimetres within range as the person
+ * types; anything else stays in the box with an error and is reverted on blur.
+ */
+function MeasureInput({ label, ariaLabel, valueMm, unit, minMm, maxMm, disabled, readOnly, onCommit, t }: {
+  label: string; ariaLabel: string; valueMm: number; unit: MeasureUnit; minMm: number; maxMm: number;
+  disabled: boolean; readOnly?: boolean; onCommit: (mm: number) => void; t: DesignerT;
+}) {
+  const errorId = useId();
+  const [text, setText] = useState(() => formatMeasure(valueMm, unit));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => {
+    // Keep what the person typed when it already means this value (e.g. "1.50" in).
+    setText(current => parseMeasure(current, unit) === Math.round(valueMm) && !readOnly ? current : formatMeasure(valueMm, unit));
+    setInvalid(false);
+  }, [valueMm, unit, readOnly]);
+  const range = t('page.outOfRange', {
+    min: t('page.measure', { value: formatMeasure(minMm, unit), unit: t(`unit.${unit}.short`) }),
+    max: t('page.measure', { value: formatMeasure(maxMm, unit), unit: t(`unit.${unit}.short`) }),
+  });
+  return <label className="drp-margin-input">
+    {label}
+    <input
+      aria-label={ariaLabel}
+      aria-invalid={invalid || undefined}
+      aria-describedby={invalid ? errorId : undefined}
+      type="number"
+      inputMode="decimal"
+      min={unit === 'mm' ? minMm : Number(formatMeasure(minMm, unit))}
+      max={unit === 'mm' ? maxMm : Number(formatMeasure(maxMm, unit))}
+      step={unit === 'mm' ? 1 : 0.01}
+      value={text}
+      disabled={disabled}
+      readOnly={readOnly}
+      onChange={event => {
+        setText(event.target.value);
+        const mm = parseMeasure(event.target.value, unit);
+        const ok = mm !== null && mm >= minMm && mm <= maxMm;
+        setInvalid(!ok);
+        if (ok && mm !== Math.round(valueMm)) onCommit(mm);
+      }}
+      onBlur={() => { if (invalid) { setText(formatMeasure(valueMm, unit)); setInvalid(false); } }}
+    />
+    {invalid && <small id={errorId} className="drp-filter-error">{range}</small>}
+  </label>;
+}
+
+/** Paper size, orientation and margins. Shared by the Page tab (live) and the Page setup dialog (on OK). */
+export function PageSetupFields({ page, unit, onUnit, disabled, onChange }: {
+  page: ReportPageV2; unit: MeasureUnit; onUnit: (unit: MeasureUnit) => void; disabled: boolean; onChange: (page: ReportPageV2) => void;
+}) {
+  const t = useT(reportDesignerMessages);
+  const short = t(`unit.${unit}.short`);
+  const measure = (mm: number) => t('page.measure', { value: formatMeasure(mm, unit), unit: short });
+  const margins = page.marginsMm;
+  const uniform = margins.topMm === margins.rightMm && margins.rightMm === margins.bottomMm && margins.bottomMm === margins.leftMm ? margins.topMm : null;
+  const custom = page.size === 'custom';
+  const shown = pageDimensionsMm(page);
+  const landscape = page.orientation === 'landscape';
+  // Width and height are shown as printed; on a landscape custom page they map to the stored height and width.
+  const setDimension = (side: 'width' | 'height', mm: number) => {
+    const stored = (side === 'width') !== landscape ? 'widthMm' : 'heightMm';
+    onChange({ ...page, [stored]: mm });
+  };
+  return <div className="drp-page-setup">
+    <div className="drp-page-setup-row">
+      <span className="drp-mini-heading">{t('page.units')}</span>
+      <div className="drp-segmented drp-segmented-compact" role="group" aria-label={t('page.units')}>
+        {(['mm', 'in'] as const).map(value => <button key={value} type="button" aria-pressed={unit === value} className={unit === value ? 'active' : ''} onClick={() => onUnit(value)}>{t(`unit.${value}`)}</button>)}
+      </div>
+    </div>
+    <label className="drp-inline-label">
+      {t('page.size')}
+      <OptionSelect aria-label={t('page.size')} className="drp-input" value={page.size} disabled={disabled} onChange={event => onChange(withPaperSize(page, event.target.value as ReportPaperSize))}>
+        {PAPER_SIZE_IDS.map(size => <option key={size} value={size}>{size === 'custom'
+          ? t('page.size.custom')
+          : t('page.sizeOption', { name: t(`page.size.${size}`), width: formatMeasure(PAPER_SIZES[size].widthMm, unit), height: measure(PAPER_SIZES[size].heightMm) })}</option>)}
+      </OptionSelect>
+    </label>
+    <div className="drp-margin-grid drp-page-dimensions">
+      <MeasureInput label={t('page.width')} ariaLabel={t('page.widthAria', { unit: short })} valueMm={shown.widthMm} unit={unit} minMm={CUSTOM_PAGE_MM.min} maxMm={CUSTOM_PAGE_MM.max} disabled={disabled} readOnly={!custom} onCommit={mm => setDimension('width', mm)} t={t} />
+      <MeasureInput label={t('page.height')} ariaLabel={t('page.heightAria', { unit: short })} valueMm={shown.heightMm} unit={unit} minMm={CUSTOM_PAGE_MM.min} maxMm={CUSTOM_PAGE_MM.max} disabled={disabled} readOnly={!custom} onCommit={mm => setDimension('height', mm)} t={t} />
+    </div>
+    {custom && <p className="drp-settings-help">{t('page.customRange', { min: measure(CUSTOM_PAGE_MM.min), max: measure(CUSTOM_PAGE_MM.max) })} {t('page.excelCustom')}</p>}
+    <span className="drp-mini-heading">{t('page.orientation')}</span>
+    <div className="drp-orientation-picker" role="group" aria-label={t('page.orientation')}>
+      {(['portrait', 'landscape'] as const).map(orientation => <button key={orientation} type="button" aria-pressed={page.orientation === orientation} className={`drp-orientation-option${page.orientation === orientation ? ' active' : ''}`} disabled={disabled} onClick={() => onChange({ ...page, orientation })}>
+        <span className={`drp-orientation-glyph drp-orientation-glyph-${orientation}`} aria-hidden="true">A</span>
+        {t(`page.${orientation}`)}
+      </button>)}
+    </div>
+    <span className="drp-mini-heading">{t('page.margins')}</span>
+    <div className="drp-segmented" role="group" aria-label={t('page.marginPresets')}>
+      {MARGIN_PRESETS.map(preset => <button key={preset.id} type="button" aria-pressed={uniform === preset.mm} className={uniform === preset.mm ? 'active' : ''} disabled={disabled} onClick={() => onChange({ ...page, marginsMm: { topMm: preset.mm, rightMm: preset.mm, bottomMm: preset.mm, leftMm: preset.mm } })}>
+        {t(`preset.${preset.id}`)}<small>{measure(preset.mm)}</small>
+      </button>)}
+    </div>
+    <div className="drp-margin-grid">
+      {(['topMm', 'rightMm', 'bottomMm', 'leftMm'] as const).map(margin => <MeasureInput
+        key={margin}
+        label={t(`side.${margin}`)}
+        ariaLabel={t(`side.${margin}.aria`, { unit: short })}
+        valueMm={margins[margin]}
+        unit={unit}
+        minMm={MARGIN_MM.min}
+        maxMm={MARGIN_MM.max}
+        disabled={disabled}
+        onCommit={mm => onChange({ ...page, marginsMm: { ...margins, [margin]: mm } })}
+        t={t}
+      />)}
+    </div>
+    <p className="drp-settings-help">{t('page.marginRange', { min: measure(MARGIN_MM.min), max: measure(MARGIN_MM.max) })}</p>
+  </div>;
+}
+
+/** "A4 · Portrait", for the toolbar button that opens Page setup. */
+export function pageSummary(page: ReportPageV2, t: DesignerT): string {
+  return t('page.summary', { name: t(`page.size.${page.size}`), orientation: t(`page.${page.orientation}`) });
+}
 
 export function PagePanel({ page, disabled, onPage, onEditHeader, onEditFooter }: { page: ReportPageV2; disabled: boolean; onPage: (patch: Partial<ReportPageV2>) => void; onEditHeader: () => void; onEditFooter: () => void }) {
   const t = useT(reportDesignerMessages);
-  const margins = page.marginsMm;
-  const uniform = margins.topMm === margins.rightMm && margins.rightMm === margins.bottomMm && margins.bottomMm === margins.leftMm ? margins.topMm : null;
+  const [unit, setUnit] = useMeasureUnit();
   return <div className="drp-page-panel">
     <fieldset className="drp-settings-group">
       <legend>{t('page.paper')}</legend>
-      <label className="drp-inline-label">
-        {t('page.orientation')}
-        <OptionSelect aria-label={t('page.orientation')} className="drp-input" value={page.orientation} disabled={disabled} onChange={event => onPage({ orientation: event.target.value as ReportPageV2['orientation'] })}>
-          <option value="portrait">{t('page.portrait')}</option>
-          <option value="landscape">{t('page.landscape')}</option>
-        </OptionSelect>
-      </label>
-      <span className="drp-mini-heading">{t('page.margins')}</span>
-      <div className="drp-segmented" role="group" aria-label={t('page.marginPresets')}>
-        {MARGIN_PRESETS.map(preset => <button key={preset.id} type="button" aria-pressed={uniform === preset.mm} className={uniform === preset.mm ? 'active' : ''} disabled={disabled} onClick={() => onPage({ marginsMm: { topMm: preset.mm, rightMm: preset.mm, bottomMm: preset.mm, leftMm: preset.mm } })}>
-          {t(`preset.${preset.id}`)}<small>{t('page.marginMm', { mm: preset.mm })}</small>
-        </button>)}
-      </div>
-      <div className="drp-margin-grid">
-        {(['topMm', 'rightMm', 'bottomMm', 'leftMm'] as const).map(margin => <label key={margin} className="drp-margin-input">
-          {t(`side.${margin}`)}
-          <input aria-label={t(`side.${margin}.aria`)} type="number" min={5} max={40} step={1} value={margins[margin]} disabled={disabled} onChange={event => {
-            const value = Number(event.target.value);
-            if (Number.isInteger(value) && value >= 5 && value <= 40) onPage({ marginsMm: { ...margins, [margin]: value } });
-          }} />
-        </label>)}
-      </div>
-      <p className="drp-settings-help">{t('page.marginRange')}</p>
+      <PageSetupFields page={page} unit={unit} onUnit={setUnit} disabled={disabled} onChange={next => onPage(next)} />
     </fieldset>
     <fieldset className="drp-settings-group">
       <legend>{t('page.headerFooter')}</legend>
@@ -657,6 +1041,61 @@ export function PagePanel({ page, disabled, onPage, onEditHeader, onEditFooter }
         {t('page.showPageNumber')}
       </label>
     </fieldset>
+  </div>;
+}
+
+/** Report toolbar button: shows the current paper and opens Page setup. */
+export function PageSetupButton({ page, disabled, onClick, buttonRef }: { page: ReportPageV2; disabled: boolean; onClick: () => void; buttonRef: RefObject<HTMLButtonElement | null> }) {
+  const t = useT(reportDesignerMessages);
+  const summary = pageSummary(page, t);
+  return <button ref={buttonRef} type="button" className="drp-canvas-mode-pill drp-page-setup-trigger" aria-haspopup="dialog" aria-label={t('page.openSetupNamed', { summary })} title={t('setup.title')} disabled={disabled} onClick={onClick}>
+    <span aria-hidden="true">▤</span> {summary}
+  </button>;
+}
+
+/** The Report toolbar's Page setup dialog: edits a copy, applied on OK. */
+export function PageSetupDialog({ page, onApply, onClose, returnFocus }: { page: ReportPageV2; onApply: (page: ReportPageV2) => void; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
+  const t = useT(reportDesignerMessages);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState(page);
+  const [unit, setUnit] = useMeasureUnit();
+  useEffect(() => {
+    const target = returnFocus.current;
+    dialogRef.current?.querySelector<HTMLElement>('button, input, [tabindex]')?.focus();
+    return () => { target?.focus(); };
+    // Focus once when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** A value still being corrected keeps the dialog open, with focus on it. */
+  function apply() {
+    const invalid = dialogRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (invalid) { invalid.focus(); return; }
+    onApply(normalizePage(draft));
+    onClose();
+  }
+  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    // Keys from a portalled list (an open select) belong to that list.
+    if (!dialogRef.current?.contains(event.target as Node)) return;
+    if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'));
+    if (!focusable.length) return;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
+  return <div className="drp-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div ref={dialogRef} className="drp-dialog drp-page-setup-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
+      <h2 id={titleId}>{t('setup.title')}</h2>
+      <p className="drp-dialog-lead">{t('setup.lead')}</p>
+      <PageSetupFields page={draft} unit={unit} onUnit={setUnit} disabled={false} onChange={setDraft} />
+      <div className="drp-dialog-actions">
+        <button type="button" className="drp-button drp-button-small" onClick={onClose}>{t('setup.cancel')}</button>
+        <button type="button" className="drp-button drp-button-small drp-button-primary" onClick={apply}>{t('setup.apply')}</button>
+      </div>
+    </div>
   </div>;
 }
 

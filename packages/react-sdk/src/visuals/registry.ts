@@ -415,6 +415,11 @@ export function preferredCategory(dataset: Pick<DatasetDefinition, 'fields'>, ex
     ?? dimensions[0];
 }
 
+/** Date-part integer fields (BirthDay, BirthMonth, Year…) rarely make sense as a summed default metric. */
+function isDatePartLike(field: Pick<DatasetField, 'id'>): boolean {
+  return /^(birth)?(day|month|year|quarter|week)$/i.test(field.id) || /[a-z0-9](Day|Month|Year|Quarter|Week)$/.test(field.id);
+}
+
 /**
  * The first number a new report or dashboard shows: how many records there are (orders, people who
  * left…) when the dataset lets an identifier be counted, otherwise its first value field.
@@ -423,7 +428,8 @@ export function preferredValue(dataset: Pick<DatasetDefinition, 'fields'>, alias
   const key = dataset.fields.find(field => field.role === 'dimension' && isIdentifierLike(field)
     && (field.allowedAggregations.includes('count') || field.allowedAggregations.includes('countDistinct')));
   if (key) return { field: key.id, aggregation: key.allowedAggregations.includes('count') ? 'count' : 'countDistinct', alias };
-  const measure = dataset.fields.find(field => field.role === 'measure' && field.allowedAggregations.length > 0);
+  const measures = dataset.fields.filter(field => field.role === 'measure' && field.allowedAggregations.length > 0);
+  const measure = measures.find(field => !isIdentifierLike(field) && !isDatePartLike(field)) ?? measures[0];
   return measure ? { field: measure.id, aggregation: measure.allowedAggregations[0]!, alias } : undefined;
 }
 

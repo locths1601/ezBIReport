@@ -24,14 +24,30 @@ export interface QueryRequest {
   topN?: QueryTopN;
   /** ADR-024: values for the dataset's viewer parameters; never stored in an artifact. */
   parameters?: ParameterValue[];
+  /**
+   * ADR-037: on a stored-procedure dataset, `use` answers from a result cached for up to 10 minutes (or builds one)
+   * and `refresh` builds a new one. Honoured by `POST /v1/query` only; never stored in an artifact.
+   */
+  sourceCache?: SourceCacheMode;
 }
+export type SourceCacheMode = 'use' | 'refresh';
 export interface QueryColumn { id: string; label: string; dataType: DataType }
-export interface QueryResult { columns: QueryColumn[]; rows: Record<string, Scalar>[]; hasMore: boolean }
+export interface QueryResult {
+  columns: QueryColumn[]; rows: Record<string, Scalar>[]; hasMore: boolean;
+  /** ADR-037: ISO date-time the stored procedure ran, when the result came from the design-time cache. */
+  dataAsOf?: string;
+}
 export interface ApiError { code: string; message: string; correlationId: string }
 export interface ReportPage { size: 'A4'; orientation: 'portrait' | 'landscape' }
 export interface ReportComponent { id: string; type: 'table'; query: QueryRequest }
 export interface ReportMargins { topMm: number; rightMm: number; bottomMm: number; leftMm: number }
-export interface ReportPageV2 extends ReportPage {
+/** ADR-036: report v2 paper sizes. `custom` carries `widthMm` / `heightMm`. */
+export type ReportPaperSize = 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal' | 'custom';
+export interface ReportPageV2 extends Omit<ReportPage, 'size'> {
+  size: ReportPaperSize;
+  /** Only with `size: 'custom'`; 100–600 mm, portrait sense (landscape swaps width and height). */
+  widthMm?: number;
+  heightMm?: number;
   marginsMm: ReportMargins;
   header: string;
   footer: string;
@@ -104,6 +120,6 @@ export interface ExportSnapshotPage { image: string; width: number; height: numb
 /** ADR-025: what the viewer is looking at; the snapshot is for dashboard PDFs only. */
 export interface ExportOptions { parameters?: ParameterValue[]; filters?: QueryFilter[]; pageId?: string; snapshot?: ExportSnapshotPage[] }
 export interface ExportArtifactRequest extends ExportOptions { format: ExportFormat; expectedPublishedVersion: number }
-export type { ApprovedViewSummary, DiscoveredField, ApprovedViewDetails, DraftFieldInput, DatasetDraftWrite, CreateDatasetDraftRequest, SaveDatasetDraftRequest, ValidateDatasetDraftRequest, PublishDatasetDraftRequest, DatasetDraftResponse, ExcelImportFieldSelection, ExcelImportPreviewResponse, ExcelImportResponse, DataSourceKind, DataSourceCredential, DataSourceSummary, DataSourceDataset, DataSourceView, DataSourceDetails, SourceSecretReference, RegisterDataSourceRequest, UpdateDataSourceRequest, DataSourceTestResult, DataSourceAccessLevel, DataSourceLastTest, DataSourceGrantAccess, DataSourcePerson, DataSourceGrant, DataSourceAccess, DataSourceGroupGrant, UpdateDataSourceAccessRequest, DataSourceActivity, ViewCandidate, RegisterApprovedViewRequest, UpdateApprovedViewRequest, ApprovedViewDependants, ApprovedViewDependantDataset, SourceObjectType, ProcedureParameterInfo, ProcedureArgument, ApprovedViewParameter, DraftParameterInput } from './admin';
+export type { ApprovedViewSummary, DiscoveredField, ApprovedViewDetails, DraftFieldInput, DatasetDraftWrite, CreateDatasetDraftRequest, SaveDatasetDraftRequest, ValidateDatasetDraftRequest, PublishDatasetDraftRequest, DatasetDraftResponse, ExcelImportFieldSelection, ExcelImportPreviewResponse, ExcelImportResponse, DataSourceKind, DataSourceCredential, DataSourceSummary, DataSourceDataset, DataSourceView, DataSourceDetails, SourceSecretReference, RegisterDataSourceRequest, UpdateDataSourceRequest, DataSourceTestResult, DataSourceAccessLevel, DataSourceLastTest, DataSourceGrantAccess, DataSourcePerson, DataSourceGrant, DataSourceAccess, DataSourceGroupGrant, UpdateDataSourceAccessRequest, DataSourceActivity, ViewCandidate, ViewCandidateSearchRequest, RegisterApprovedViewRequest, UpdateApprovedViewRequest, ApprovedViewDependants, ApprovedViewDependantDataset, SourceObjectType, ProcedureParameterInfo, ProcedureArgument, ApprovedViewParameter, DraftParameterInput } from './admin';
 export type { AuthLoginRequest, AuthUser, AuthWorkspace, AuthSession, AuthTokenRequest, AuthToken, AuthChangePasswordRequest, AdminAuthorRights, AdminDatasetGrant, AdminArtifactGrant, AdminUser, AdminCreateUserRequest, AdminUpdateUserRequest, AdminCreatedUser, AdminTemporaryPassword, AdminAccessCatalog, Role, AdminUserGroupRef, AdminEffectiveAccess, AdminGroupMember, AdminSourceGrant, AdminGroup, AdminGroupWrite, ApiClientScope, AdminApiClient, AdminCreateApiClientRequest, AdminUpdateApiClientRequest, AdminCreatedApiClient, AdminApiClientSecret, OAuthTokenResponse, EmbedLockedFilter, EmbedTokenRequest, EmbedTokenResponse, EmbedSettings, PublicLinkState, AdminPublicLink, AdminCreatePublicLinkRequest, AdminCreatedPublicLink, PublicSessionRequest, PublicSession, AuthPlatformToken, PlatformApplication, PlatformWorkspaceCounts, PlatformWorkspace, PlatformWorkspaceList, PlatformFirstAdmin, PlatformCreateWorkspaceRequest, PlatformWorkspaceAdmin, PlatformCreatedWorkspace, PlatformUpdateWorkspaceRequest, LoginNameRequest, PlatformAccount, PlatformUpdateAccountRequest } from './identity';
 export { API_CLIENT_SCOPES, ROLES } from './identity';

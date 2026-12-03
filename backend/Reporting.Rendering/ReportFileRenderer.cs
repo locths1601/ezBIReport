@@ -62,7 +62,17 @@ public sealed class ReportFileRenderer : IReportFileRenderer
                 sheet.Cell(2, 1).Value = note;
                 if (columns.Count > 1) sheet.Range(2, 1, 2, columns.Count).Merge();
             }
-            sheet.PageSetup.PaperSize = XLPaperSize.A4Paper;
+            // ADR-036: Excel has no custom paper size, so a custom page prints on the printer's default paper.
+            var paper = page.Size switch
+            {
+                "A3" => XLPaperSize.A3Paper,
+                "A5" => XLPaperSize.A5Paper,
+                "Letter" => XLPaperSize.LetterPaper,
+                "Legal" => XLPaperSize.LegalPaper,
+                "A4" => XLPaperSize.A4Paper,
+                _ => (XLPaperSize?)null,
+            };
+            if (paper is { } paperSize) sheet.PageSetup.PaperSize = paperSize;
             sheet.PageSetup.PageOrientation = page.Orientation == "landscape" ? XLPageOrientation.Landscape : XLPageOrientation.Portrait;
             if (page.MarginsMm is { } margins)
             {

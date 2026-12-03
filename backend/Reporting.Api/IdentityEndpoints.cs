@@ -20,7 +20,10 @@ internal static class IdentityEndpoints
     public const string RateLimitPolicy = "drp-auth";
 
     public sealed record Settings(bool Enabled, string Issuer, string SigningKeyPath, int AccessTokenMinutes, int ClientRequestsPerMinute, int EmbedRequestsPerMinute = 600, int EmbedClientRequestsPerMinute = 3000,
-        int PublicViewRequestsPerMinute = 120, int PublicLinkRequestsPerMinute = 600, int PlatformRequestsPerMinute = 120);
+        int PublicViewRequestsPerMinute = 120, int PublicLinkRequestsPerMinute = 600, int PlatformRequestsPerMinute = 120, int AuthRequestsPerMinute = DefaultAuthRequestsPerMinute);
+
+    /// <summary>Default budget for <c>/v1/auth/*</c> per client address. Page loads call <c>/session</c> too, so it is above the bare sign-in count.</summary>
+    public const int DefaultAuthRequestsPerMinute = 60;
 
     public static Settings Read(IConfiguration configuration) => new(
         configuration.GetValue<bool>("Identity:Enabled"),
@@ -32,7 +35,8 @@ internal static class IdentityEndpoints
         Math.Clamp(configuration.GetValue<int?>("Identity:EmbedClientRequestsPerMinute") ?? 3000, 1, 1_000_000),
         Math.Clamp(configuration.GetValue<int?>("PublicLinks:ViewRequestsPerMinute") ?? 120, 1, 100_000),
         Math.Clamp(configuration.GetValue<int?>("PublicLinks:LinkRequestsPerMinute") ?? 600, 1, 1_000_000),
-        Math.Clamp(configuration.GetValue<int?>("Identity:PlatformRequestsPerMinute") ?? 120, 1, 100_000));
+        Math.Clamp(configuration.GetValue<int?>("Identity:PlatformRequestsPerMinute") ?? 120, 1, 100_000),
+        Math.Clamp(configuration.GetValue<int?>("Identity:AuthRequestsPerMinute") ?? DefaultAuthRequestsPerMinute, 1, 10_000));
 
     /// <summary>ADR-026 phase 2: true for an access token DRP issued to an API client.</summary>
     public static bool IsApiClient(ClaimsPrincipal user, string drpIssuer) =>
@@ -43,7 +47,7 @@ internal static class IdentityEndpoints
         new(settings.Issuer, configuration["Authentication:Audience"] ?? "", SigningKeyFile.Read(settings.SigningKeyPath), TimeSpan.FromMinutes(settings.AccessTokenMinutes));
 
     /// <summary>
-    /// Sign-in routes: 20 requests per minute per address. API clients (phase 2): <c>Identity:ClientRequestsPerMinute</c>
+    /// Sign-in routes (<c>/v1/auth/*</c>): <c>Identity:AuthRequestsPerMinute</c> (default 60) per address. API clients (phase 2): <c>Identity:ClientRequestsPerMinute</c>
     /// (default 120) per client across all routes. Must run after authentication so the client is known.
     /// </summary>
     public static void AddRateLimits(IServiceCollection services, Settings settings) => services.AddRateLimiter(options =>
@@ -88,7 +92,7 @@ internal static class IdentityEndpoints
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         options.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = settings.AuthRequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     });
 
     public static void Map(WebApplication app, RouteGroupBuilder api, TokenIssuer issuer)

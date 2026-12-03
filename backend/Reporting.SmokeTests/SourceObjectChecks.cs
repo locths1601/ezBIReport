@@ -82,6 +82,21 @@ public static class SourceObjectChecks
             && Rejected(() => DataSourceRules.ViewRegistration(new("sys", "objects", "X", "table"))),
             "source objects: unknown types, parameters on tables, bad or duplicate names, too many parameters and system schemas are rejected");
 
+        // Candidate search: the type is required; blank text is no filter; text is trimmed, bounded and kept literal.
+        Check(DataSourceRules.CandidateSearch(new("procedure", " BIReport ")) == new ViewCandidateSearch("procedure", "BIReport")
+            && DataSourceRules.CandidateSearch(new("view", "   ")) == new ViewCandidateSearch("view", null)
+            && DataSourceRules.CandidateSearch(new("table")) == new ViewCandidateSearch("table", null)
+            && DataSourceRules.CandidateSearch(new("table", "50%_off")) == new ViewCandidateSearch("table", "50%_off")
+            && Rejected(() => DataSourceRules.CandidateSearch(null))
+            && Rejected(() => DataSourceRules.CandidateSearch(new("View")))
+            && Rejected(() => DataSourceRules.CandidateSearch(new("function", "x")))
+            && Rejected(() => DataSourceRules.CandidateSearch(new("view", new string('x', DataSourceRules.MaxCandidateSearchText + 1))))
+            && Rejected(() => DataSourceRules.CandidateSearch(new("view", "a\nb"))),
+            "candidate search: type must be known, text is trimmed, bounded and free of control characters");
+        Check(SqlDatasetSchemaInspector.ParameterSqlTypes.All(type => SqlDatasetSchemaInspector.LogicalType(type) is not null)
+            && new[] { "datetime", "bit", "uniqueidentifier", "float", "xml" }.All(type => SqlDatasetSchemaInspector.LogicalType(type) is null && !SqlDatasetSchemaInspector.ParameterSqlTypes.Contains(type)),
+            "candidate search: the server-side parameter type filter lists exactly the types a procedure parameter may have");
+
         // Parameter binding.
         var bound = SqlProcedureSource.Bind(Parameters, [new("@department", "Kỹ thuật"), new("@AsOfDate", "2026-11-19"), new("@MinLevel", "2")]);
         Check(bound.Select(item => item.Value.Name).SequenceEqual(["@drp_a0", "@drp_a1", "@drp_a2"])

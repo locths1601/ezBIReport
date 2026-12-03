@@ -87,6 +87,8 @@ export interface VisualModelInput {
   locale?: DrpLocale;
   /** Dataset labels by output column id; they replace the labels sent by the server. */
   columnLabels?: Record<string, string>;
+  /** Narrow container flag (`true` under ~380px) so pie/donut legends stack cleanly below the ring. */
+  narrow?: boolean;
 }
 
 
@@ -97,10 +99,10 @@ const LABEL_TEXT = '#1d3a33';
 function legendPlacement(position: WidgetOptions['legendPosition']) {
   switch (position) {
     case 'top': return { top: 0, left: 'center', orient: 'horizontal' };
-    case 'bottom': return { bottom: 0, left: 'center', orient: 'horizontal' };
+    case 'bottom': return { bottom: 2, left: 'center', orient: 'horizontal' };
     // Side legends keep a margin: at 0 the last characters (often the share, "91.0%") are clipped by the card edge.
-    case 'left': return { left: 12, top: 'middle', orient: 'vertical' };
-    default: return { right: 12, top: 'middle', orient: 'vertical' };
+    case 'left': return { left: 8, top: 'middle', orient: 'vertical' };
+    default: return { right: 8, top: 'middle', orient: 'vertical' };
   }
 }
 
@@ -117,7 +119,7 @@ const LINE_TYPES = new Set(['line', 'area', 'stackedArea']);
 const SHARE_TYPES = new Set(['pie', 'donut', 'treemap', 'funnel']);
 
 export function buildVisualModel(input: VisualModelInput): VisualModel {
-  const { type, result, options, query, activeFilter, interactive = false, reducedMotion = false, columnLabels, locale = 'en' } = input;
+  const { type, result, options, query, activeFilter, interactive = false, reducedMotion = false, columnLabels, locale = 'en', narrow = false } = input;
   // Locale-bound formatters; ECharts calls the closures later, so they capture the locale here.
   const formatScalar = (value: Scalar | undefined) => formatScalarIn(value, locale);
   const compactFormat = numberFormat(locale, compactOptions);
@@ -137,6 +139,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   const category = byId(listOf(encoding, 'category')[0]);
   const grainOf = (column: QueryColumn | undefined) => column ? query?.timeGrains?.[column.id] : undefined;
   const label = (raw: Scalar | undefined, column: QueryColumn | undefined) => {
+    if (raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return translate(commonMessages, locale, 'blankValue');
     const grain = grainOf(column);
     // While a new grain is loading the result still holds plain dates; label them as dates.
     return grain && isPeriodStart(raw, grain) ? formatPeriod(raw, grain) : formatScalar(raw);
@@ -267,28 +270,36 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
       };
     }
     const showLegend = options?.showLegend !== false;
-    const position = options?.legendPosition ?? 'right';
+    const requestedPosition = options?.legendPosition ?? 'right';
+    const position = narrow && showLegend && (requestedPosition === 'left' || requestedPosition === 'right') ? 'bottom' : requestedPosition;
+    const sideLegend = showLegend && (position === 'left' || position === 'right');
     const shares = new Map(points.map((point, index) => [point.label, share(items[index]!.value)]));
-    const center = !showLegend ? ['50%', '50%'] : position === 'right' ? ['36%', '50%'] : position === 'left' ? ['64%', '50%'] : position === 'top' ? ['50%', '57%'] : ['50%', '43%'];
+    // Keep ring center + outer radius strictly inside [2%, 65%] when a side legend sits opposite it so labels never collide or clip.
+    const center = !showLegend ? ['50%', '50%'] : position === 'right' ? ['33%', '50%'] : position === 'left' ? ['67%', '50%'] : position === 'top' ? ['50%', '56%'] : ['50%', '42%'];
     const donut = type === 'donut';
+    const radius = sideLegend
+      ? (donut ? ['42%', '62%'] : ['0%', '62%'])
+      : narrow
+        ? (donut ? ['40%', '60%'] : ['0%', '60%'])
+        : (donut ? ['50%', '72%'] : ['0%', '72%']);
     return {
       ...base,
       option: {
         ...common,
         tooltip: itemTooltip,
         legend: showLegend
-          ? { type: 'scroll', ...legendPlacement(position), icon: 'circle', itemWidth: 10, itemHeight: 10, textStyle: { color: AXIS_TEXT, ...(position === 'left' || position === 'right' ? { width: 160, overflow: 'truncate' } : {}) }, tooltip: { show: true }, formatter: (name: string) => `${shares.get(name) ?? ''}  ${name}` }
+          ? { type: 'scroll', ...legendPlacement(position), icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { color: AXIS_TEXT, fontSize: narrow ? 11 : 12, ...(sideLegend ? { width: 112, overflow: 'truncate' } : {}) }, tooltip: { show: true }, formatter: (name: string) => `${shares.get(name) ?? ''}  ${name}` }
           : { show: false },
-        title: donut ? { text: compactFormat.format(total), subtext: translate(commonMessages, locale, 'total'), left: center[0], top: center[1], textAlign: 'center', textVerticalAlign: 'middle', itemGap: 2, textStyle: { fontSize: 18, fontWeight: 700, color: LABEL_TEXT }, subtextStyle: { fontSize: 11, color: AXIS_TEXT } } : undefined,
+        title: donut ? { text: compactFormat.format(total), subtext: translate(commonMessages, locale, 'total'), left: center[0], top: center[1], textAlign: 'center', textVerticalAlign: 'middle', itemGap: 2, textStyle: { fontSize: narrow ? 15 : 17, fontWeight: 700, color: LABEL_TEXT }, subtextStyle: { fontSize: narrow ? 10 : 11, color: AXIS_TEXT } } : undefined,
         series: [{
           type: 'pie',
           name: measure.label,
-          radius: donut ? ['52%', '76%'] : ['0%', '74%'],
+          radius,
           center,
           cursor,
           avoidLabelOverlap: true,
           itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
-          label: { show: showLabels, position: 'inside', color: '#ffffff', fontWeight: 600, formatter: (params: { value: number }) => params.value / total >= 0.05 ? share(params.value) : '' },
+          label: { show: showLabels, position: 'inside', color: '#ffffff', fontWeight: 600, fontSize: narrow ? 10 : 11, formatter: (params: { value: number }) => params.value / total >= 0.06 ? share(params.value) : '' },
           labelLine: { show: false },
           emphasis: { scale: true, scaleSize: 4 },
           data: items.map((item, index) => ({ name: item.label, value: item.value, pointIndex: index, itemStyle: fade(index) })),
@@ -382,7 +393,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   const horizontal = type === 'bar' || type === 'stackedBar';
   const valueLabel = percent ? (value: number) => `${value.toFixed(0)}%` : (value: number) => compactFormat.format(value);
   const valueName = series ? values[0]!.label : seriesList.length === 1 ? seriesList[0]!.name : '';
-  const firstAxis = { ...valueAxis(options, valueName, horizontal ? options?.xAxisTitle : options?.yAxisTitle, locale), max: percent ? 100 : undefined, axisLabel: { color: AXIS_TEXT, formatter: valueLabel } };
+  const firstAxis = { ...valueAxis(options, valueName, horizontal ? options?.xAxisTitle : options?.yAxisTitle, locale), max: percent ? 100 : undefined, axisLabel: { color: AXIS_TEXT, hideOverlap: true, formatter: valueLabel } };
   const secondAxis = seriesList.some(item => item.axis === 1)
     ? { ...valueAxis(options, secondary.map(item => item.label).join(', '), undefined, locale), splitLine: { show: false }, position: 'right' }
     : undefined;
@@ -391,7 +402,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
     data: categoryLabels,
     axisTick: { show: false },
     axisLine: { lineStyle: { color: '#cbd5e1' } },
-    axisLabel: { color: AXIS_TEXT, width: horizontal ? 136 : 120, overflow: 'truncate', hideOverlap: true, margin: horizontal ? 10 : 8 },
+    axisLabel: { color: AXIS_TEXT, width: horizontal ? (narrow ? 96 : 128) : 116, overflow: 'truncate', ellipsis: '…', hideOverlap: true, margin: horizontal ? 10 : 8 },
     name: (horizontal ? options?.yAxisTitle : options?.xAxisTitle) || undefined,
     nameLocation: 'middle',
     nameGap: horizontal ? 74 : 28,
@@ -452,8 +463,8 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
     option: {
       ...common,
       grid: {
-        left: horizontal ? (options?.yAxisTitle ? 36 : 16) : 8, right: horizontal && showLabels && !stacked ? 56 : 20, top: !horizontal && showLabels ? 26 : 12,
-        bottom: !horizontal && (scroll || options?.xAxisTitle) ? 36 : 8, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel', ...legendSpace(showLegend, position),
+        left: horizontal ? (options?.yAxisTitle ? 36 : 12) : 12, right: horizontal && showLabels && !stacked ? 52 : 18, top: !horizontal && showLabels ? 26 : 12,
+        bottom: !horizontal && (scroll || options?.xAxisTitle) ? 36 : 10, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel', ...legendSpace(showLegend, position),
       },
       tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(15, 23, 42, 0.94)', borderWidth: 0, textStyle: { color: '#f8fafc', fontSize: 12 }, extraCssText: 'border-radius: 8px; box-shadow: 0 10px 25px rgba(15,23,42,0.18); padding: 8px 12px;', axisPointer: { type: BAR_TYPES.has(type) || type === 'combo' ? 'shadow' : 'line' }, valueFormatter: (value: unknown) => percent ? `${Number(value).toFixed(1)}%` : formatScalar(value as Scalar) },
       legend,

@@ -19,9 +19,9 @@ public static class CorsConfiguration
         var methods = configuration.GetSection("CorsSettings:AllowedMethods").Get<string[]>() ?? [];
         var headers = configuration.GetSection("CorsSettings:AllowedHeaders").Get<string[]>() ?? [];
         if (origins.Any(origin => !EmbedEndpoints.IsOrigin(origin))
-            || methods.Any(method => method is not ("GET" or "POST" or "PUT"))
-            || headers.Any(header => header is not ("Authorization" or "Content-Type")))
-            throw new InvalidOperationException("CORS settings are invalid: origins must be absolute http:// or https:// origins without path, query or wildcard; methods GET, POST or PUT; headers Authorization or Content-Type.");
+            || methods.Any(method => method is not ("GET" or "POST" or "PUT" or "DELETE"))
+            || headers.Any(header => header is not ("Authorization" or "Content-Type" or "X-Request-Id" or "traceparent")))
+            throw new InvalidOperationException("CORS settings are invalid: origins must be absolute http:// or https:// origins without path, query or wildcard; methods GET, POST, PUT or DELETE; headers Authorization, Content-Type, X-Request-Id or traceparent.");
         return new Settings(origins, methods, headers);
     }
 }

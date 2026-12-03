@@ -141,7 +141,7 @@ export function ApiClientManager({ client: propClient, docsUrl = '/docs/', apiOr
       <aside className="drp-manager-library"><div className="drp-panel-label"><span className="drp-step">{String(items.length).padStart(2, '0')}</span><h2>{t('systems')}</h2></div>
         {items.length ? <div className="drp-draft-list">{items.map(item => { const state = status(item, t); return <button key={item.id} className={`drp-draft-item drp-source-item ${selectedId === item.id ? 'active' : ''}`} aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => setSelectedId(item.id)}>
           <strong>{item.name}</strong><span>{item.lastUsedAt ? t('lastUsed', { when: formatDateTime(item.lastUsedAt) }) : t('lastUsedNever')}</span>
-          <span className="drp-source-badges"><span className={`drp-badge ${state.tone}`}>{state.label}</span>{item.scopes.map(scope => <span key={scope} className="drp-badge">{t(`scope.${scope}`)}</span>)}</span>
+          <span className="drp-source-badges"><span className={`drp-badge ${state.tone}`}>{state.label}</span>{item.scopes.slice(0, 2).map(scope => <span key={scope} className="drp-badge">{t(`scope.${scope}`)}</span>)}{item.scopes.length > 2 && <span className="drp-badge drp-badge-subtle">{t('moreScopes', { count: item.scopes.length - 2 })}</span>}</span>
         </button>; })}</div> : <div className="drp-empty drp-empty-compact"><h3>{t('emptyTitle')}</h3><p>{t('emptyBody')}</p></div>}
       </aside>
       <div className="drp-manager-form">
@@ -157,6 +157,12 @@ export function ApiClientManager({ client: propClient, docsUrl = '/docs/', apiOr
             <label><input type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} />{t('enabled')}</label>
           </fieldset>
           <ScopePicker value={draft.scopes} disabled={!!busy} onChange={scopes => setDraft({ ...draft, scopes })} />
+          {draft.enabled && draft.scopes.length > 0 && draft.datasets.length === 0 && draft.artifacts.length === 0 && (
+            <div className="drp-notice drp-notice-warning" role="status">
+              <strong>{t('noGrantsTitle')}</strong>
+              <p>{t('noGrantsBody')}</p>
+            </div>
+          )}
           <AccessGrants catalog={catalog} datasets={draft.datasets} artifacts={draft.artifacts} rights={['canRead', 'canExecute', 'canExport']} disabled={!!busy} onChange={next => setDraft({ ...draft, ...next })} />
           {actionError !== null && <ErrorNotice error={actionError} />}
           <div className="drp-manager-actions"><button className="drp-button" disabled={!dirty || !!busy} onClick={() => setDraft(toDraft(selected))}>{t('discard')}</button>

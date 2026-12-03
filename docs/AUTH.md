@@ -79,7 +79,7 @@ and issues RS256 access tokens. Settings: `Identity__Issuer` (HTTPS, different f
   SameSite=Strict, Path `/v1/auth`, Secure except on Development over plain HTTP, or on HTTP requests when the operator sets `Identity:AllowHttp=true` ([ADR-030](adr/ADR-030-iis-sql-tls-and-http.md)). Script never sees it.
 - `/v1/auth/token` rotates the cookie and returns a 15-minute access token for one workspace. Reusing a rotated
   refresh token more than 10 seconds later revokes its family. Idle limit 8 hours, absolute limit 7 days.
-- Five wrong passwords lock the account for 15 minutes. `/v1/auth/*` allows 20 requests per minute per address.
+- Five wrong passwords lock the account for 15 minutes. `/v1/auth/*` allows `Identity__AuthRequestsPerMinute` requests per minute per address (default 60; every route counts, including the `/session` call on each page load).
   Unknown and wrong logins get the same answer and timing.
 - Temporary passwords (from `create-admin` or an administrator) must be changed before a token is issued.
 - Every sign-in, refresh, password change, sign-out and administration action is written to drp.AuthAudit,

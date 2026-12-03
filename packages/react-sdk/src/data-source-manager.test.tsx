@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
-import type { DataSourceAccess, DataSourceDetails, DataSourceSummary } from '@drp/contracts';
+import type { DataSourceAccess, DataSourceDetails, DataSourceSummary, ViewCandidate } from '@drp/contracts';
 import { pickOption } from './ui/test-utils';
 import { DataSourceManager } from './data-source-manager';
 import { LocaleProvider } from './i18n/core';
@@ -46,15 +46,23 @@ function mockClient(overrides: Record<string, unknown> = {}) {
       { reference: 'env:DRP_IMPORT_HR', kind: 'import', inUse: false },
     ]),
     registerDataSource: vi.fn().mockImplementation(async ({ alias, displayName }: { alias: string; displayName: string | null }) => ({ ...sales, alias, displayName, databaseName: 'HRDW', approvedViewCount: 0, datasetCount: 0, excelImportConfigured: true, lastTest: null })),
-    listViewCandidates: vi.fn().mockResolvedValue([
-      { schemaName: 'reporting', objectName: 'v_sales', objectType: 'view', columnCount: 4, approved: true },
-      { schemaName: 'reporting', objectName: 'v_returns', objectType: 'view', columnCount: 3, approved: false },
-      { schemaName: 'dbo', objectName: 'Employees', objectType: 'table', columnCount: 9, approved: false },
-      { schemaName: 'rpt', objectName: 'usp_Headcount', objectType: 'procedure', columnCount: 3, approved: false, parameters: [{ name: '@AsOfDate', dataType: 'date' }, { name: '@MinLevel', dataType: 'integer' }] },
-    ]),
+    listViewCandidates: vi.fn().mockResolvedValue(objectsInSource),
+    searchViewCandidates: vi.fn().mockImplementation(async (_alias: string, request: { objectType: string; search?: string }) => searchIn(objectsInSource, request)),
     registerApprovedView: vi.fn().mockResolvedValue({ id: '771fd594-30ba-45d2-b25f-f8b57c7d0cbb', name: 'Returns' }),
     ...overrides,
   } as unknown as ReportingClient;
+}
+
+const objectsInSource: ViewCandidate[] = [
+  { schemaName: 'reporting', objectName: 'v_sales', objectType: 'view', columnCount: 4, approved: true },
+  { schemaName: 'reporting', objectName: 'v_returns', objectType: 'view', columnCount: 3, approved: false },
+  { schemaName: 'dbo', objectName: 'Employees', objectType: 'table', columnCount: 9, approved: false },
+  { schemaName: 'rpt', objectName: 'usp_Headcount', objectType: 'procedure', columnCount: 3, approved: false, parameters: [{ name: '@AsOfDate', dataType: 'date' }, { name: '@MinLevel', dataType: 'integer' }, { name: '@EmployeeIds', dataType: 'string' }] },
+];
+/** What the API does with a search: one type, part of schema.object, case-insensitive here. */
+function searchIn(objects: ViewCandidate[], request: { objectType: string; search?: string }) {
+  const text = request.search?.trim().toLowerCase() ?? '';
+  return objects.filter(item => item.objectType === request.objectType && `${item.schemaName}.${item.objectName}`.toLowerCase().includes(text));
 }
 
 async function openSales(client = mockClient()) {
@@ -235,9 +243,36 @@ describe('DataSourceManager', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Objects/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Approve a source object' }));
     const panel = await screen.findByRole('region', { name: 'Approve a source object' });
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: 'Search' })); });
     await within(panel).findAllByRole('radio');
     return panel;
   }
+
+  it('reads nothing from the source until the user searches, then sends the type and text', async () => {
+    const client = mockClient();
+    await openSales(client);
+    fireEvent.click(screen.getByRole('tab', { name: /Objects/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve a source object' }));
+    const panel = await screen.findByRole('region', { name: 'Approve a source object' });
+    expect(client.searchViewCandidates).not.toHaveBeenCalled();
+    expect(client.listViewCandidates).not.toHaveBeenCalled();
+    expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
+    expect(within(panel).getByText(/Type part of a name and press Search/)).toBeTruthy();
+    fireEvent.change(within(panel).getByRole('searchbox', { name: 'Search views' }), { target: { value: ' returns ' } });
+    await act(async () => { fireEvent.submit(within(panel).getByRole('search', { name: 'Search views' })); });
+    expect(client.searchViewCandidates).toHaveBeenCalledWith('sales-primary', { objectType: 'view', search: ' returns ' }, expect.any(AbortSignal));
+    expect(within(panel).getAllByRole('radio')).toHaveLength(1);
+    // Switching the type repeats the search for that type.
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: 'Table' })); });
+    expect(client.searchViewCandidates).toHaveBeenLastCalledWith('sales-primary', { objectType: 'table', search: ' returns ' }, expect.any(AbortSignal));
+    expect(within(panel).getByRole('status').textContent).toBe('No tables match “returns”.');
+  });
+
+  it('says when a search hit the limit', async () => {
+    const many = Array.from({ length: 100 }, (_, index) => ({ schemaName: 'dbo', objectName: `v_${index}`, objectType: 'view' as const, columnCount: 1, approved: false }));
+    const panel = await openApprovePanel(mockClient({ searchViewCandidates: vi.fn().mockResolvedValue(many) }));
+    expect(within(panel).getByText('Showing the first 100 views. Narrow the search to find others.')).toBeTruthy();
+  });
 
   it('approves a view and refreshes the source', async () => {
     const client = mockClient();
@@ -257,7 +292,7 @@ describe('DataSourceManager', () => {
   it('approves a table', async () => {
     const client = mockClient();
     const panel = await openApprovePanel(client);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Table' }));
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: 'Table' })); });
     const options = within(panel).getAllByRole('radio');
     expect(options).toHaveLength(1);
     fireEvent.click(options[0]!);
@@ -268,7 +303,7 @@ describe('DataSourceManager', () => {
   it('asks for every stored procedure parameter before approving it', async () => {
     const client = mockClient();
     const panel = await openApprovePanel(client);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Stored procedure' }));
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: 'Stored procedure' })); });
     expect(within(panel).getByText(/any data it changes is rolled back/)).toBeTruthy();
     fireEvent.click(within(panel).getAllByRole('radio')[0]!);
     const submit = within(panel).getByRole('button', { name: 'Approve stored procedure' }) as HTMLButtonElement;
@@ -277,18 +312,20 @@ describe('DataSourceManager', () => {
     fireEvent.blur(within(panel).getByLabelText(/@AsOfDate/));
     expect(submit.disabled).toBe(true);
     fireEvent.change(within(panel).getByLabelText(/@MinLevel/), { target: { value: ' 2 ' } });
+    // A text value may stay empty: ezHR procedures read an empty employee list as everyone.
+    expect((within(panel).getByLabelText(/@EmployeeIds/) as HTMLInputElement).value).toBe('');
     expect(submit.disabled).toBe(false);
     await act(async () => { fireEvent.click(submit); });
     expect(client.registerApprovedView).toHaveBeenCalledWith('sales-primary', {
       schemaName: 'rpt', objectName: 'usp_Headcount', name: 'usp_Headcount', objectType: 'procedure',
-      parameters: [{ name: '@AsOfDate', value: '2026-11-19' }, { name: '@MinLevel', value: '2' }]
+      parameters: [{ name: '@AsOfDate', value: '2026-11-19' }, { name: '@MinLevel', value: '2' }, { name: '@EmployeeIds', value: '' }]
     }, expect.any(AbortSignal));
   });
 
   it('explains how to make objects of a type available when none are listed', async () => {
-    const client = mockClient({ listViewCandidates: vi.fn().mockResolvedValue([{ schemaName: 'reporting', objectName: 'v_sales', objectType: 'view', columnCount: 4, approved: true }]) });
+    const client = mockClient({ searchViewCandidates: vi.fn().mockImplementation(async (_alias: string, request: { objectType: string; search?: string }) => searchIn([objectsInSource[0]!], request)) });
     const panel = await openApprovePanel(client);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Stored procedure' }));
+    await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: 'Stored procedure' })); });
     expect(within(panel).getByText('No stored procedures available')).toBeTruthy();
     expect(within(panel).getByText(/grant the source's reader login EXECUTE/)).toBeTruthy();
   });
@@ -326,5 +363,30 @@ describe('DataSourceManager', () => {
     expect(screen.getByRole('button', { name: 'Kiểm tra kết nối' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /Đối tượng/ }));
     expect(await screen.findByRole('button', { name: 'Duyệt đối tượng nguồn' })).toBeTruthy();
+  });
+
+  it('offers a direct Create dataset action after approving an object and opens existing datasets on click', async () => {
+    const onCreateDataset = vi.fn();
+    const onOpenDataset = vi.fn();
+    const client = mockClient();
+    render(<DataSourceManager client={client} onCreateDataset={onCreateDataset} onOpenDataset={onOpenDataset} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Sales warehouse/ }));
+    await screen.findByRole('tab', { name: /Objects/ });
+    fireEvent.click(screen.getByRole('tab', { name: /Objects/ }));
+
+    // Existing dataset row under an approved object navigates straight to that dataset.
+    fireEvent.click(screen.getByRole('button', { name: 'Open dataset Curated sales' }));
+    expect(onOpenDataset).toHaveBeenCalledWith({ draftId: '027007d1-0c5e-4ad2-8bfa-f4c991821aa4', datasetId: 'sales.curated' });
+
+    // Approving a new object immediately offers a one-click "Create dataset now →" CTA in the success banner.
+    fireEvent.click(screen.getByRole('button', { name: 'Approve a source object' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(await screen.findByLabelText(/reporting\.v_returns/));
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Returns' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve view' }));
+
+    const cta = await screen.findByRole('button', { name: 'Create dataset now →' });
+    fireEvent.click(cta);
+    expect(onCreateDataset).toHaveBeenCalledWith('771fd594-30ba-45d2-b25f-f8b57c7d0cbb');
   });
 });

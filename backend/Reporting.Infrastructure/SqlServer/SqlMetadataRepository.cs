@@ -10,7 +10,7 @@ namespace Reporting.Infrastructure.SqlServer;
 
 public sealed class SqlMetadataRepository(SqlMetadataConnectionFactory factory) : IDatasetCatalog, ISqlMembershipRepository, IDatasetSourceRepository
 {
-    private const int SchemaVersion = 18;
+    private const int SchemaVersion = 19;
     private const string ActiveMembership = """
         FROM drp.Memberships m
         JOIN drp.Tenants t ON t.TenantId=m.TenantId AND t.IsEnabled=1

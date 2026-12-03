@@ -592,7 +592,7 @@ public sealed partial class SqlDataSourceAdminService(
         return approved;
     }
 
-    public Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, CancellationToken ct) => Transaction<IReadOnlyList<ViewCandidate>>(context, false, async (connection, transaction, caller) =>
+    public Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, ViewCandidateSearch? search, CancellationToken ct) => Transaction<IReadOnlyList<ViewCandidate>>(context, false, async (connection, transaction, caller) =>
     {
         var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct);
         if (!source.Enabled) throw DataSourceRules.Invalid("Enable the data source before browsing its views.");
@@ -603,24 +603,46 @@ public sealed partial class SqlDataSourceAdminService(
             await using var tenant = await sourceConnections.OpenAsync(Descriptor(context, source), ct);
             // ADR-023: names, column counts and parameter names of non-system views, tables and procedures
             // that the reader login can already SELECT or EXECUTE; never row data or definitions.
-            // Procedures are not executed: their columns come from the result-set description.
-            await using var command = new SqlCommand($"""
-                SELECT s.name,o.name,o.type,
-                  CASE WHEN o.type=N'P' THEN (SELECT COUNT(*) FROM sys.dm_exec_describe_first_result_set_for_object(o.object_id,0) d WHERE d.error_number IS NULL AND ISNULL(d.is_hidden,0)=0)
-                       ELSE (SELECT COUNT(*) FROM sys.columns c WHERE c.object_id=o.object_id) END,
-                  CASE WHEN o.type=N'P' THEN (SELECT TOP(21) p.name AS n,TYPE_NAME(p.system_type_id) AS t,p.is_output AS o,p.is_readonly AS r FROM sys.parameters p WHERE p.object_id=o.object_id AND p.parameter_id>0 ORDER BY p.parameter_id FOR JSON PATH) END
-                FROM (
-                  -- At most MaxCandidates per object type, so many tables cannot hide views or procedures.
-                  SELECT o.object_id,o.schema_id,o.name,o.type,ROW_NUMBER() OVER(PARTITION BY o.type ORDER BY SCHEMA_NAME(o.schema_id),o.name) AS n
+            // Procedures are not executed: their columns come from the result-set description. Describing a procedure
+            // compiles it (about 10 ms each), so the filtered, capped list is chosen first and only its rows are described.
+            await using var command = new SqlCommand("""
+                SET NOCOUNT ON;
+                DECLARE @c TABLE(object_id int NOT NULL PRIMARY KEY, schema_name sysname NOT NULL, name sysname NOT NULL, type char(2) NOT NULL);
+                INSERT @c(object_id,schema_name,name,type)
+                SELECT x.object_id,x.schema_name,x.name,x.type FROM (
+                  -- At most @PerType per object type, so many tables cannot hide views or procedures.
+                  SELECT o.object_id,SCHEMA_NAME(o.schema_id) AS schema_name,o.name,o.type,ROW_NUMBER() OVER(PARTITION BY o.type ORDER BY SCHEMA_NAME(o.schema_id),o.name) AS n
                   FROM sys.objects o
                   WHERE o.type IN(N'V',N'U',N'P') AND o.is_ms_shipped=0
-                    AND SCHEMA_NAME(o.schema_id) NOT IN (N'sys',N'INFORMATION_SCHEMA',N'reporting_import',N'drp',N'guest')
+                    AND (@Type IS NULL OR o.type=@Type)
+                    AND (@Pattern IS NULL OR SCHEMA_NAME(o.schema_id)+N'.'+o.name LIKE @Pattern ESCAPE N'\')
+                    AND SCHEMA_NAME(o.schema_id) NOT IN (N'sys',N'INFORMATION_SCHEMA',N'reporting_import',N'reporting_cache',N'drp',N'guest')
                     AND HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(o.schema_id))+N'.'+QUOTENAME(o.name),N'OBJECT',CASE WHEN o.type=N'P' THEN N'EXECUTE' ELSE N'SELECT' END)=1
-                ) o
-                JOIN sys.schemas s ON s.schema_id=o.schema_id
-                WHERE o.n<={MaxCandidates}
-                ORDER BY s.name,o.name;
+                    -- Procedures that can never be approved (OUTPUT, table-valued or unsupported parameter types, too many parameters)
+                    -- do not take a place under the cap. CandidateParameters below stays the final check.
+                    AND (o.type<>N'P' OR NOT EXISTS(SELECT 1 FROM sys.parameters p WHERE p.object_id=o.object_id AND p.parameter_id>0
+                      AND (p.is_output=1 OR p.is_readonly=1 OR TYPE_NAME(p.system_type_id) NOT IN (SELECT value FROM STRING_SPLIT(@ParameterTypes,N',')))))
+                    AND (o.type<>N'P' OR (SELECT COUNT(*) FROM sys.parameters p WHERE p.object_id=o.object_id AND p.parameter_id>0)<=@MaxParameters)
+                ) x
+                WHERE x.n<=@PerType;
+                SELECT c.schema_name,c.name,c.type,
+                  CASE WHEN c.type=N'P' THEN (SELECT COUNT(*) FROM sys.dm_exec_describe_first_result_set_for_object(c.object_id,0) d WHERE d.error_number IS NULL AND ISNULL(d.is_hidden,0)=0)
+                       ELSE (SELECT COUNT(*) FROM sys.columns col WHERE col.object_id=c.object_id) END,
+                  CASE WHEN c.type=N'P' THEN (SELECT TOP(21) p.name AS n,TYPE_NAME(p.system_type_id) AS t,p.is_output AS o,p.is_readonly AS r FROM sys.parameters p WHERE p.object_id=c.object_id AND p.parameter_id>0 ORDER BY p.parameter_id FOR JSON PATH) END
+                FROM @c c
+                ORDER BY c.schema_name,c.name;
                 """, tenant) { CommandTimeout = factory.CommandTimeoutSeconds };
+            command.Parameters.Add("@Type", SqlDbType.NVarChar, 2).Value = search?.ObjectType switch
+            {
+                null => DBNull.Value,
+                SourceObjectTypes.View => "V",
+                SourceObjectTypes.Table => "U",
+                _ => "P"
+            };
+            command.Parameters.Add("@Pattern", SqlDbType.NVarChar, 2 * DataSourceRules.MaxCandidateSearchText + 2).Value = search?.Text is { } text ? "%" + LikeEscape(text) + "%" : DBNull.Value;
+            command.Parameters.Add("@PerType", SqlDbType.Int).Value = search is null ? MaxCandidates : DataSourceRules.MaxCandidateSearchResults;
+            command.Parameters.Add("@MaxParameters", SqlDbType.Int).Value = DataSourceRules.MaxProcedureParameters;
+            command.Parameters.Add("@ParameterTypes", SqlDbType.NVarChar, 400).Value = string.Join(',', SqlDatasetSchemaInspector.ParameterSqlTypes);
             await using var reader = await command.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
             {
@@ -640,6 +662,9 @@ public sealed partial class SqlDataSourceAdminService(
         catch (SqlException) { throw new PlatformException(503, "source_unavailable", "Dataset source is unavailable."); }
         return result;
     }, ct);
+
+    /// <summary>Escapes LIKE wildcards with the backslash the candidate query declares as its ESCAPE character.</summary>
+    private static string LikeEscape(string text) => text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_").Replace("[", "\\[");
 
     // Property names match the lower-case FOR JSON aliases (n, t, o, r) in the candidate query.
     private sealed record CandidateParameter(

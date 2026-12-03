@@ -704,6 +704,18 @@ Owner: "tiếp tục nâng cấp UI/UX màn hình này" (Dataset management).
 - **Not done:** server messages, exports and e-mails stay English; no per-account language on the
   server; the sign-in switcher is covered by tests and CSS rather than a browser walkthrough.
 
+### 36. Design-time cache of stored-procedure results (TASK-037, ADR-037; 2026-12-04, ready for review)
+
+- **Why:** designing on `BIReport_EmployeeMasterDataset` waited 7.5–8.5 s per change, because every preview re-ran the procedure.
+- **What it adds:**
+  - Studio previews send `sourceCache: "use"`. The first one runs the procedure as before (read-only, rolled back) and, before the rollback, copies the captured rows with the Excel import writer into `reporting_cache.t_<guid>` in the source database. Later previews with the same dataset version and parameter values query that copy, for 10 minutes.
+  - The canvas shows "Data as of HH:mm · Refresh data"; Refresh builds a new copy.
+  - Registry `drp.ProcedureResultCache` (migration 019); cleanup job every minute, orphan sweep at start-up and hourly; 20 copies per source; `reporting_cache` is a reserved schema (never approvable as a source).
+  - Viewers, published artifacts, exports and any `/v1/query` call without `sourceCache` stay live.
+- **Tenant setup:** `database/tenant/reporting_cache.sql` (DBA, per source database). Without it, or without an Excel import writer, nothing changes for that source.
+- **Evidence:** `node scripts/verify.cjs` exit 0 with the SQL suite on `.\SQLEXPRESS02`: Python contracts 37, C# contracts 118, smoke 303, SQL suite 733 (14 new cache checks), check-i18n strict clean, typecheck, build, Vitest 384/384 (36 files). No `DRP_Task004%` database left behind.
+- **Not done:** speed not measured on `ezhr-prd` (no writer, schema not created: needs the DBA); the data source screen does not yet say whether the cache is available; migration 019 is not applied to the owner's metadata database (the API there refuses to start on 018 until it is).
+
 ---
 
 ## 4. Commands Executed & Test Results

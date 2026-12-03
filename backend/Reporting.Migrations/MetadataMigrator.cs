@@ -9,7 +9,7 @@ namespace Reporting.Migrations;
 /// <summary>Explicit administrative operation; never called by API startup.</summary>
 public static class MetadataMigrator
 {
-    public const int Version = 18;
+    public const int Version = 19;
     private static readonly string[] VersionOneTables = ["Tenants", "Applications", "ApplicationTenants", "Memberships", "TenantDataSources", "Datasets", "DatasetVersions", "DatasetGrants"];
     private static readonly string[] VersionTwoTables = ["DatasetAuthorPermissions", "ApprovedViews", "DatasetDrafts", "PublishedDatasetValidations", "DatasetAdminAudit"];
     private static readonly string[] VersionFourTables = ["ExcelImportSnapshots"];

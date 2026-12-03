@@ -96,6 +96,26 @@ describe('Editing and removing approved objects (ADR-035)', () => {
     expect(await screen.findByText('Changes to Headcount are saved.')).toBeTruthy();
   });
 
+  it('lets a text value be cleared while dates and numbers stay required', async () => {
+    const client = await openObjects(mockClient({ getApprovedView: vi.fn().mockResolvedValue({ id: headcountId, name: 'Headcount', fields: [], parameters: [
+      { name: '@EmployeeIds', dataType: 'string', value: '800000' }, { name: '@MinLevel', dataType: 'integer', value: '2' },
+    ] }) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Headcount' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit Headcount' });
+    const ids = await within(dialog).findByLabelText(/@EmployeeIds/) as HTMLInputElement;
+    expect(within(dialog).getByText('Text, can be empty')).toBeTruthy();
+    const save = within(dialog).getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+    fireEvent.change(within(dialog).getByLabelText(/@MinLevel/), { target: { value: ' ' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(/@MinLevel/), { target: { value: '2' } });
+    fireEvent.change(ids, { target: { value: '' } });
+    expect(save.disabled).toBe(false);
+    await act(async () => { fireEvent.click(save); });
+    expect(client.updateApprovedView).toHaveBeenCalledWith('sales-primary', headcountId, {
+      name: 'Headcount', parameters: [{ name: '@EmployeeIds', value: '' }, { name: '@MinLevel', value: '2' }],
+    });
+  });
+
   it('shows the parameter values read-only, and says why, once a dataset uses the procedure', async () => {
     const client = await openObjects(mockClient({ approvedViewDependants: vi.fn().mockResolvedValue({ datasets: [{ datasetId: 'hr.headcount', name: 'Headcount', published: false }], excelSnapshotCount: 0 }) }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit Headcount' }));

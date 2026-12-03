@@ -77,7 +77,7 @@ Read this before you copy the folder or start coding.
 | Area | Ticket / ADR | State |
 |---|---|---|
 | Signed JWT tenant context, enrollment, negative tests | TASK-003 | Implemented, in review |
-| SQL metadata DB, catalog, tenant routing, migrations 001–016 | TASK-004, ADR-014 | Implemented, in review |
+| SQL metadata DB, catalog, tenant routing, migrations 001–019 | TASK-004, ADR-014 | Implemented, in review |
 | Dataset draft → validate → publish (immutable versions) | TASK-005, ADR-015 | Implemented, in review |
 | Bounded, parameterized query execution (Query DSL) | TASK-006 | Implemented, in review |
 | Excel `.xlsx` snapshot import with lineage | TASK-007, ADR-016 | Implemented, in review |

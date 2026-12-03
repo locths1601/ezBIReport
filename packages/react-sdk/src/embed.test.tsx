@@ -160,4 +160,33 @@ describe('Embed pages in Vietnamese (ADR-033)', () => {
     expect(screen.getByText('Giữ kín liên kết')).toBeTruthy();
     expect(screen.getByText(/mặc định 2 giờ, tối đa 12/)).toBeTruthy();
   });
+
+  it('refreshes an expired embed session via postMessage from window.parent and rejects foreign artifact tokens', async () => {
+    const fakeParent = { postMessage: vi.fn() } as unknown as Window;
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', { configurable: true, value: fakeParent });
+    try {
+      const fetch = vi.fn().mockImplementation(async (input: string) => {
+        if (input.endsWith('/published')) return new Response(JSON.stringify({ id: ARTIFACT, revision: 1, status: 'published', publishedVersion: 1, definition: { schemaVersion: 2, kind: 'report', name: 'Live', page: { size: 'A4', orientation: 'portrait', marginsMm: { topMm: 10, rightMm: 10, bottomMm: 10, leftMm: 10 }, header: '', footer: '', showPageNumber: true }, components: [{ id: 't1', type: 'table', query: { schemaVersion: 1, datasetId: 'ds-1', dimensions: ['a'], measures: [], filters: [], sort: [], limit: 10 } }], formats: [] } }), { status: 200 });
+        if (input.endsWith('/datasets/ds-1')) return new Response(JSON.stringify({ schemaVersion: 1, id: 'ds-1', version: 1, name: 'DS', description: '', grain: 'row', fields: [{ id: 'a', label: 'A', dataType: 'string', role: 'dimension', allowedAggregations: [], filterable: true, sortable: true }] }), { status: 200 });
+        return new Response(JSON.stringify({ columns: [{ id: 'a', label: 'A', dataType: 'string' }], rows: [{ a: 'Refreshed' }], hasMore: false }), { status: 200 });
+      });
+      const expiredTok = token(embedClaims({ art: ARTIFACT, exp: Math.floor(Date.now() / 1000) - 5 }));
+      render(<EmbeddedReport pathname={`/embed/${ARTIFACT}`} hash={`#token=${expiredTok}`} fetch={fetch} />);
+      expect(screen.getByRole('status').textContent).toContain('This view has expired');
+
+      // Foreign artifact token is rejected.
+      const wrongArt = token(embedClaims({ art: 'other-artifact', exp: Math.floor(Date.now() / 1000) + 600 }));
+      fireEvent(window, new MessageEvent('message', { data: { type: 'ezbi:token', token: wrongArt }, source: fakeParent as unknown as MessageEventSource }));
+      expect(screen.getByRole('status').textContent).toContain('This view has expired');
+
+      // Valid token from window.parent restores the view silently without reload.
+      const freshTok = token(embedClaims({ art: ARTIFACT, exp: Math.floor(Date.now() / 1000) + 600 }));
+      fireEvent(window, new MessageEvent('message', { data: { type: 'ezbi:token', token: freshTok }, source: fakeParent as unknown as MessageEventSource }));
+      expect(await screen.findByText('Refreshed')).toBeTruthy();
+      expect(fakeParent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'ezbi:ready', artifactId: ARTIFACT }), '*');
+    } finally {
+      if (originalParent) Object.defineProperty(window, 'parent', originalParent);
+    }
+  });
 });

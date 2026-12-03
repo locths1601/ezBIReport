@@ -17,9 +17,12 @@ public sealed class SqlQueryExecutor(
     SqlDatasetSchemaInspector schemaInspector,
     int commandTimeoutSeconds = 10,
     int maxConcurrentPerTenant = 4,
-    ProcedureQueryBatcher? procedureBatcher = null) : IQueryExecutor
+    ProcedureQueryBatcher? procedureBatcher = null,
+    SqlProcedureResultCache? resultCache = null) : IQueryExecutor
 {
     private readonly ProcedureQueryBatcher batcher = procedureBatcher ?? new(ProcedureQueryBatcher.DefaultWindow);
+    /// <summary>ADR-037 D2.4: builds in progress in this process, by batching key; later queries wait instead of building again.</summary>
+    private readonly ConcurrentDictionary<string, Task> builds = new(StringComparer.Ordinal);
     private const int TenantSlots = 64;
     private const int MaxCellCharacters = 16_384;
     private const int MaxResultBytes = 4 * 1024 * 1024;
@@ -54,7 +57,34 @@ public sealed class SqlQueryExecutor(
                 // ADR-024: a viewer's parameter values run over the approved defaults; only queries with the same values share a run.
                 var effective = SqlProcedureSource.EffectiveArguments(source.ProcedureArguments, request.Parameters);
                 var key = string.Join('\n', context.TenantId, context.AppId, dataset.Id, dataset.Version.ToString(CultureInfo.InvariantCulture), Convert.ToHexString(source.PublishedSchemaHash!), SqlProcedureSource.SerializeArguments(effective));
-                return await batcher.RunAsync(key, request, lease, requests => RunProcedureBatchAsync(context, dataset, source, effective, requests), cancellationToken);
+                // ADR-037: only POST /v1/query (no pinned version) honours sourceCache; artifacts, viewers and exports stay live.
+                var cacheMode = datasetVersion is null && resultCache is not null ? request.SourceCache : null;
+                if (cacheMode is null)
+                    return await batcher.RunAsync(key, request, lease, requests => RunProcedureBatchAsync(context, dataset, source, effective, requests, null), cancellationToken);
+                var plan = new CachePlan(key, SqlProcedureResultCache.KeyHash(key));
+                var slot = (IDisposable)lease;
+                // "refresh" always builds a new result; the queries of one refresh arrive together and share that build.
+                if (cacheMode == "use")
+                {
+                    var cached = await AnswerFromCacheAsync(context, request, dataset, source, plan.KeyHash, cancellationToken);
+                    if (cached is not null) return cached;
+                    if (builds.TryGetValue(key, out var pending))
+                    {
+                        // Wait for the build in progress without holding a query slot, then read what it built.
+                        lease.Dispose();
+                        try { await pending.WaitAsync(cancellationToken); }
+                        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { }
+                        slot = await concurrency.EnterAsync(context.TenantId, SlotWait, cancellationToken);
+                        try
+                        {
+                            cached = await AnswerFromCacheAsync(context, request, dataset, source, plan.KeyHash, cancellationToken);
+                            if (cached is not null) { slot.Dispose(); return cached; }
+                        }
+                        catch { slot.Dispose(); throw; }
+                    }
+                }
+                using (slot)
+                    return await batcher.RunAsync(key + "\ncache", request, slot, requests => RunProcedureBatchAsync(context, dataset, source, effective, requests, plan), cancellationToken);
             }
 
             var inspection = await schemaInspector.InspectAsync(source, cancellationToken, publishedDataset: true);
@@ -105,7 +135,37 @@ public sealed class SqlQueryExecutor(
     /// shared batch fails in SQL Server, each query runs on its own once, so one bad query cannot fail the others.
     /// </summary>
     private async Task<IReadOnlyList<(QueryResult? Result, Exception? Error)>> RunProcedureBatchAsync(
-        RequestContext context, DatasetDefinition dataset, DatasetSource source, IReadOnlyList<ProcedureArgument> effective, IReadOnlyList<QueryRequest> requests)
+        RequestContext context, DatasetDefinition dataset, DatasetSource source, IReadOnlyList<ProcedureArgument> effective, IReadOnlyList<QueryRequest> requests, CachePlan? plan)
+    {
+        if (plan is null) return await RunProcedureBatchAsync(context, dataset, source, effective, requests, null, null);
+        // ADR-037 D2.4: register the build so queries arriving during the run wait for it instead of building again.
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registered = builds.TryAdd(plan.Key, done.Task);
+        try
+        {
+            SqlProcedureResultCache.Build? build = null;
+            try
+            {
+                var outcomes = await RunProcedureBatchAsync(context, dataset, source, effective, requests, plan,
+                    async (inspection, token) => build = await resultCache!.BeginAsync(context, source, inspection, plan.KeyHash, token));
+                if (build?.DataAsOf is not { } asOf) return outcomes;
+                return outcomes.Select(outcome => outcome.Result is null ? outcome : (outcome.Result with { DataAsOf = asOf }, outcome.Error)).ToArray();
+            }
+            finally
+            {
+                if (build is not null) await build.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (registered) builds.TryRemove(new KeyValuePair<string, Task>(plan.Key, done.Task));
+            done.TrySetResult();
+        }
+    }
+
+    private async Task<IReadOnlyList<(QueryResult? Result, Exception? Error)>> RunProcedureBatchAsync(
+        RequestContext context, DatasetDefinition dataset, DatasetSource source, IReadOnlyList<ProcedureArgument> effective, IReadOnlyList<QueryRequest> requests,
+        CachePlan? plan, Func<DatasetSourceInspection, CancellationToken, Task<SqlProcedureResultCache.Build?>>? beginBuild)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(commandTimeoutSeconds + 5));
         // Same evidence check as a single query: a changed procedure fails every query of the batch with 409.
@@ -125,9 +185,16 @@ public sealed class SqlQueryExecutor(
         }
         var runnable = Enumerable.Range(0, requests.Count).Where(index => compiled[index] is not null).ToArray();
         if (runnable.Length == 0) return outcomes;
+        // ADR-037: the cache table is created only after the evidence check passed; no cache never fails the batch.
+        SqlProcedureResultCache.Build? build = null;
+        if (plan is not null && beginBuild is not null)
+        {
+            try { build = await beginBuild(inspection, timeout.Token); }
+            catch (Exception error) when (error is not OperationCanceledException) { build = null; }
+        }
         try
         {
-            await RunCapturedAsync(runnable, compiled, requests, outcomes, context, dataset, source, inspection, timeout.Token);
+            await RunCapturedAsync(runnable, compiled, requests, outcomes, context, dataset, source, inspection, timeout.Token, build);
         }
         // A timeout or the procedure's row limit would fail the same way alone; anything else retries each query alone.
         catch (System.Data.Common.DbException failure) when (runnable.Length > 1 && failure is not SqlException { Number: -2 or SqlProcedureSource.RowLimitError })
@@ -148,14 +215,19 @@ public sealed class SqlQueryExecutor(
     }
 
     private async Task RunCapturedAsync(int[] indexes, CompiledSqlQuery?[] compiled, IReadOnlyList<QueryRequest> requests, (QueryResult? Result, Exception? Error)[] outcomes,
-        RequestContext context, DatasetDefinition dataset, DatasetSource source, DatasetSourceInspection inspection, CancellationToken cancellationToken)
+        RequestContext context, DatasetDefinition dataset, DatasetSource source, DatasetSourceInspection inspection, CancellationToken cancellationToken,
+        SqlProcedureResultCache.Build? build = null)
     {
-        var (text, parameters) = SqlProcedureSource.WrapMany(indexes.Select(index => compiled[index]!).ToArray(), source, inspection);
+        var queries = indexes.Select(index => compiled[index]!).ToList();
+        // ADR-037 D2: the captured rows are read once more, last, and copied to the cache before the ROLLBACK.
+        if (build is not null) queries.Add(SqlProcedureSource.CaptureDump(inspection));
+        var (text, parameters) = SqlProcedureSource.WrapMany(queries, source, inspection);
         await using var connection = await connections.OpenAsync(context, dataset.Id, dataset.Version, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = text;
         command.CommandTimeout = commandTimeoutSeconds;
         AddParameters(command, parameters);
+        var ranAt = DateTimeOffset.UtcNow;
         await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
         for (var position = 0; position < indexes.Length; position++)
         {
@@ -165,8 +237,69 @@ public sealed class SqlQueryExecutor(
             // A result that is too large or cannot be represented fails that query only; the rest are still read.
             catch (Exception error) when (error is PlatformException or OverflowException or InvalidCastException or FormatException) { outcomes[index] = (null, error); }
         }
+        if (build is not null)
+        {
+            // Every query already has its answer: a failed copy only means no cache, never a failed query.
+            try
+            {
+                if (!await reader.NextResultAsync(cancellationToken)) throw new InvalidOperationException("The batch returned no captured rows.");
+                var rows = await build.CopyAsync(reader, CancellationToken.None);
+                while (await reader.NextResultAsync(CancellationToken.None)) { }
+                await build.CompleteAsync(ranAt, rows, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                await build.AbandonAsync();
+                await reader.DisposeAsync();
+                await RollBackAsync(connection);
+            }
+            return;
+        }
         // Drain to the end so the batch reaches its ROLLBACK before the connection returns to the pool.
         while (await reader.NextResultAsync(cancellationToken)) { }
+    }
+
+    /// <summary>After an interrupted capture: undo the open transaction before the connection returns to the pool.</summary>
+    private static async Task RollBackAsync(System.Data.Common.DbConnection connection)
+    {
+        try
+        {
+            await using var rollback = connection.CreateCommand();
+            rollback.CommandText = "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;";
+            rollback.CommandTimeout = 5;
+            await rollback.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+        catch (Exception) { if (connection is SqlConnection sql) SqlConnection.ClearPool(sql); }
+    }
+
+    private sealed record CachePlan(string Key, byte[] KeyHash);
+
+    /// <summary>
+    /// ADR-037 D3: answers a query from a ready cached result with the same compiler, limits and read-only connection
+    /// as any table. Null when there is none or it cannot be read (dropped meanwhile, no permission): the caller runs live.
+    /// </summary>
+    private async Task<QueryResult?> AnswerFromCacheAsync(RequestContext context, QueryRequest request, DatasetDefinition dataset, DatasetSource source, byte[] keyHash, CancellationToken cancellationToken)
+    {
+        var entry = await resultCache!.FindAsync(context, source, keyHash, cancellationToken);
+        if (entry is null) return null;
+        var cachedSource = source with { ObjectType = SourceObjectTypes.Table, SchemaName = SqlProcedureResultCache.SchemaName, ObjectName = entry.TableName, ProcedureArguments = null };
+        var compiled = SqlQueryCompiler.Compile(request, dataset, cachedSource);
+        try
+        {
+            await using var connection = await connections.OpenAsync(context, dataset.Id, dataset.Version, cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = compiled.CommandText;
+            command.CommandTimeout = commandTimeoutSeconds;
+            AddParameters(command, compiled.Parameters);
+            var result = await ReadResultAsync(command, compiled.Columns, request.Limit, cancellationToken);
+            return result with { DataAsOf = entry.BuiltUtc };
+        }
+        catch (SqlException error) when (error.Number != -2)
+        {
+            // 229/230: the query login cannot read reporting_cache; stop trying this source for a while.
+            if (error.Number is 229 or 230) resultCache.MarkUnavailable(context.TenantId, source.SourceAlias);
+            return null;
+        }
     }
 
     private static void AddParameters(System.Data.Common.DbCommand command, IEnumerable<SqlQueryParameter> parameters)

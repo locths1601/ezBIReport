@@ -23,9 +23,9 @@ internal static class TrueTypePdfWriter
         var right = margins.RightMm * MmToPoints;
         var top = margins.TopMm * MmToPoints;
         var bottom = margins.BottomMm * MmToPoints;
-        var portrait = pageSettings.Orientation != "landscape";
-        var pageWidth = portrait ? 595.28 : 841.89;
-        var pageHeight = portrait ? 841.89 : 595.28;
+        var (pageWidthMm, pageHeightMm) = ReportPageGeometry.Dimensions(pageSettings);
+        var pageWidth = Math.Round(pageWidthMm * MmToPoints, 2);
+        var pageHeight = Math.Round(pageHeightMm * MmToPoints, 2);
         var header = definition.SchemaVersion == 2 ? pageSettings.Header ?? "" : "";
         var footer = definition.SchemaVersion == 2 ? pageSettings.Footer ?? "" : "";
         var showPageNumber = definition.SchemaVersion == 2 && pageSettings.ShowPageNumber == true;

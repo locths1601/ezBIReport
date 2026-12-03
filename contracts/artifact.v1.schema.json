@@ -223,9 +223,28 @@
     },
     "reportPageV2": {
       "type": "object",
+      "description": "ADR-036: paper size. Preset sizes have fixed dimensions; 'custom' carries widthMm and heightMm (portrait sense; landscape swaps them).",
       "properties": {
         "size": {
-          "const": "A4"
+          "type": "string",
+          "enum": [
+            "A3",
+            "A4",
+            "A5",
+            "Letter",
+            "Legal",
+            "custom"
+          ]
+        },
+        "widthMm": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 600
+        },
+        "heightMm": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 600
         },
         "orientation": {
           "type": "string",
@@ -286,6 +305,38 @@
         "footer",
         "showPageNumber"
       ],
+      "if": {
+        "properties": {
+          "size": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "size"
+        ]
+      },
+      "then": {
+        "required": [
+          "widthMm",
+          "heightMm"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "widthMm"
+              ]
+            },
+            {
+              "required": [
+                "heightMm"
+              ]
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "reportComponents": {

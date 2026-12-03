@@ -11,12 +11,14 @@ import { useReportingClient } from './context';
 import { useT, type MessageKey, type Translate } from './i18n/core';
 import { dataSourceManagerMessages } from './i18n/messages/dataSourceManager';
 import { approvedObjectMessages } from './i18n/messages/approvedObjects';
-import { EditApprovedObjectDialog, RemoveApprovedObjectDialog } from './approved-object-dialogs';
+import { EditApprovedObjectDialog, RemoveApprovedObjectDialog, parameterValueGiven } from './approved-object-dialogs';
 
 export interface DataSourceManagerProps {
   client?: ReportingClient;
   /** Called with an approved view id when the user starts a dataset from it. */
   onCreateDataset?: (approvedViewId: string) => void;
+  /** Called when the user clicks an existing dataset listed under an approved object. */
+  onOpenDataset?: (target: { draftId?: string | null; datasetId: string }) => void;
 }
 
 type Messages = typeof dataSourceManagerMessages.en;
@@ -49,6 +51,8 @@ const STATUS_FILTERS: { value: string; label: Key }[] = [
 ];
 
 type Tab = 'overview' | 'objects' | 'access' | 'activity';
+/** The API returns at most this many objects per type for a search (DataSourceRules.MaxCandidateSearchResults). */
+const CANDIDATE_LIMIT = 100;
 type Busy = 'test' | 'toggle' | 'candidates' | 'approve' | 'access' | null;
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -123,7 +127,7 @@ function referenceOptions(items: SourceSecretReference[], t: T) {
  * reference that the platform operator assigned to this workspace. Hidden actions are a
  * convenience only; the server checks Use, Manage and "All data sources" on every request.
  */
-export function DataSourceManager({ client: propClient, onCreateDataset }: DataSourceManagerProps) {
+export function DataSourceManager({ client: propClient, onCreateDataset, onOpenDataset }: DataSourceManagerProps) {
   const client = useReportingClient(propClient);
   const t = useMessages();
   const [sources, setSources] = useState<DataSourceSummary[]>([]);
@@ -143,6 +147,7 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
   const [busy, setBusy] = useState<Busy>(null);
   const [actionError, setActionError] = useState<unknown>(null);
   const [notice, setNotice] = useState('');
+  const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | null>(null);
   const [dialog, setDialog] = useState<'register' | 'edit' | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
   const [access, setAccess] = useState<DataSourceAccess | null>(null);
@@ -205,10 +210,15 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
       && (statusFilter === 'all' || statusFilter === 'enabled' && item.enabled || statusFilter === 'disabled' && !item.enabled || statusFilter === 'attention' && needsAttention(item)));
   }, [sources, search, statusFilter]);
 
+  function showNotice(text: string, cta: { label: string; onClick: () => void } | null = null) {
+    setNotice(text);
+    setNoticeAction(cta);
+  }
+
   async function run<T>(kind: NonNullable<Busy>, work: (signal: AbortSignal) => Promise<T>): Promise<T | undefined> {
     action.current?.abort();
     const controller = new AbortController(); action.current = controller;
-    setBusy(kind); setActionError(null); setNotice('');
+    setBusy(kind); setActionError(null); showNotice('');
     try { return await work(controller.signal); }
     catch (reason) { if (!controller.signal.aborted) setActionError(reason); return undefined; }
     finally { if (action.current === controller) { action.current = null; setBusy(null); } }
@@ -219,8 +229,8 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
     setDetails(current => current && current.source.alias === summary.alias ? { ...current, source: summary } : current);
   }
 
-  function open(alias: string) { setSelected(alias); setTab('overview'); setNotice(''); }
-  function backToList() { setSelected(null); setNotice(''); }
+  function open(alias: string) { setSelected(alias); setTab('overview'); showNotice(''); }
+  function backToList() { setSelected(null); showNotice(''); }
 
   async function testConnection() {
     if (!selected || !source) return;
@@ -271,7 +281,7 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
   if (!selected) return <section className="drp drp-dataset-manager drp-source-manager">
     {heading}
     {error !== null && <ErrorNotice error={error} retry={() => setRetry(value => value + 1)} />}
-    {notice && <div className="drp-notice drp-notice-success" role="status">{notice}</div>}
+    {notice && <div className="drp-notice drp-notice-success" role="status"><span>{notice}</span>{noticeAction && <button type="button" className="drp-button drp-button-small drp-button-primary drp-notice-action" onClick={noticeAction.onClick}>{noticeAction.label}</button>}</div>}
     {error === null && <div className="drp-ds-list">
       <div className="drp-ds-toolbar">
         <input className="drp-input drp-ds-search" type="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={search} onChange={event => setSearch(event.target.value)} />
@@ -298,19 +308,27 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
 
   return <section className="drp drp-dataset-manager drp-source-manager">
     {heading}
-    <button className="drp-button drp-button-small drp-ds-back" onClick={backToList}>{t('back')}</button>
-    {notice && <div className="drp-notice drp-notice-success" role="status">{notice}</div>}
-    {detailsLoading ? <Loading label={t('loading.source')} /> : detailsError !== null ? <ErrorNotice error={detailsError} retry={() => setRetry(value => value + 1)} /> : source && details && <div className="drp-ds-detail">
-      <div className="drp-ds-detail-heading">
-        <div><h2>{nameOf(source)}</h2><p className="drp-muted">{source.displayName ? `${source.alias} · ` : ''}{t('location', { database: source.databaseName, server: source.serverName })}</p></div>
-        <StatusBadges source={source} />
-      </div>
-      <div role="tablist" aria-label={t('sections')} className="drp-tablist drp-ds-tabs">
-        {tabs.map(item => <button key={item.id} ref={element => { tabRefs.current[item.id] = element; }} type="button" role="tab" id={`${baseId}-${item.id}-tab`}
-          aria-controls={`${baseId}-${item.id}-panel`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
-          className={`drp-tab${tab === item.id ? ' active' : ''}`} onClick={() => setTab(item.id)} onKeyDown={onTabKeyDown}>
-          {item.label}{item.badge !== undefined && <span className="drp-tab-badge">{item.badge}</span>}
-        </button>)}
+    {(!source || !details) && <button className="drp-button drp-button-small drp-ds-back" onClick={backToList}>{t('back')}</button>}
+    {notice && <div className="drp-notice drp-notice-success" role="status"><span>{notice}</span>{noticeAction && <button type="button" className="drp-button drp-button-small drp-button-primary drp-notice-action" onClick={noticeAction.onClick}>{noticeAction.label}</button>}</div>}
+    {detailsLoading ? <Loading label={t('loading.source')} /> : detailsError !== null ? <ErrorNotice error={detailsError} retry={() => setRetry(value => value + 1)} /> : source && details && <div className="drp-ds-detail drp-ds-detail-modern">
+      <div className="drp-ds-detail-head">
+        <div className="drp-ds-detail-heading">
+          <div className="drp-dsm-head-main">
+            <button className="drp-button drp-button-small drp-ds-back" onClick={backToList}>{t('back')}</button>
+            <div className="drp-dsm-head-title">
+              <h2>{nameOf(source)}</h2>
+              <p className="drp-muted">{source.displayName ? `${source.alias} · ` : ''}{t('location', { database: source.databaseName, server: source.serverName })}</p>
+            </div>
+          </div>
+          <StatusBadges source={source} />
+        </div>
+        <div role="tablist" aria-label={t('sections')} className="drp-tablist drp-ds-tabs">
+          {tabs.map(item => <button key={item.id} ref={element => { tabRefs.current[item.id] = element; }} type="button" role="tab" id={`${baseId}-${item.id}-tab`}
+            aria-controls={`${baseId}-${item.id}-panel`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
+            className={`drp-tab${tab === item.id ? ' active' : ''}`} onClick={() => setTab(item.id)} onKeyDown={onTabKeyDown}>
+            {item.label}{item.badge !== undefined && <span className="drp-tab-badge">{item.badge}</span>}
+          </button>)}
+        </div>
       </div>
       <div role="tabpanel" id={`${baseId}-${tab}-panel`} aria-labelledby={`${baseId}-${tab}-tab`} className="drp-ds-panel">
         {actionError !== null && !approveOpen && <ErrorNotice error={actionError} />}
@@ -334,17 +352,24 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
           </dl>
         </>}
         {tab === 'objects' && <ObjectsTab client={client} alias={source.alias} source={source} details={details} busy={busy} open={approveOpen} setOpen={setApproveOpen} run={run}
-          actionError={actionError} onCreateDataset={onCreateDataset}
-          onApproved={(refreshed, name) => { setDetails(refreshed); replaceSummary(refreshed.source); setNotice(t('notice.approved', { name })); }}
-          clearNotice={() => { setNotice(''); setActionError(null); }}
+          actionError={actionError} onCreateDataset={onCreateDataset} onOpenDataset={onOpenDataset}
+          onApproved={(refreshed, approvedViewId, name) => {
+            setDetails(refreshed);
+            replaceSummary(refreshed.source);
+            showNotice(
+              t('notice.approved', { name }),
+              onCreateDataset && refreshed.source.enabled ? { label: t('createDatasetNow'), onClick: () => onCreateDataset(approvedViewId) } : null,
+            );
+          }}
+          clearNotice={() => { showNotice(''); setActionError(null); }}
           onRenamed={(id, name, message) => {
             setDetails(current => current && { ...current, views: current.views.map(item => item.id === id ? { ...item, name } : item) });
-            setActivity(null); setNotice(message);
+            setActivity(null); showNotice(message);
           }}
           onRemoved={(id, message) => {
             replaceSummary({ ...source, approvedViewCount: Math.max(0, source.approvedViewCount - 1) });
             setDetails(current => current && { ...current, views: current.views.filter(item => item.id !== id) });
-            setActivity(null); setNotice(message);
+            setActivity(null); showNotice(message);
           }} />}
         {tab === 'access' && (tabError !== null ? <ErrorNotice error={tabError} retry={() => { setTabError(null); setAccess(null); }} /> : !access ? <Loading label={t('loading.access')} />
           : <AccessTab access={access} busy={busy} onChange={(next, message) => void changeAccess(next, message)} />)}
@@ -360,10 +385,11 @@ export function DataSourceManager({ client: propClient, onCreateDataset }: DataS
   </section>;
 }
 
-function ObjectsTab({ client, alias, source, details, busy, open, setOpen, run, actionError, onCreateDataset, onApproved, clearNotice, onRenamed, onRemoved }: {
+function ObjectsTab({ client, alias, source, details, busy, open, setOpen, run, actionError, onCreateDataset, onOpenDataset, onApproved, clearNotice, onRenamed, onRemoved }: {
   client: ReportingClient; alias: string; source: DataSourceSummary; details: DataSourceDetails; busy: Busy; open: boolean; setOpen: (open: boolean) => void;
   run: <T>(kind: NonNullable<Busy>, work: (signal: AbortSignal) => Promise<T>) => Promise<T | undefined>; actionError: unknown;
-  onCreateDataset?: (approvedViewId: string) => void; onApproved: (details: DataSourceDetails, name: string) => void;
+  onCreateDataset?: (approvedViewId: string) => void; onOpenDataset?: (target: { draftId?: string | null; datasetId: string }) => void;
+  onApproved: (details: DataSourceDetails, approvedViewId: string, name: string) => void;
   clearNotice: () => void; onRenamed: (id: string, name: string, message: string) => void; onRemoved: (id: string, message: string) => void;
 }) {
   const t = useMessages();
@@ -378,17 +404,28 @@ function ObjectsTab({ client, alias, source, details, busy, open, setOpen, run, 
   const [parameterValues, setParameterValues] = useState<Record<string, string>>({});
   const [viewName, setViewName] = useState('');
   const [candidateFilter, setCandidateFilter] = useState('');
+  // The text the shown list was searched with; null until the user searches.
+  const [searchedFor, setSearchedFor] = useState<string | null>(null);
 
-  async function openApprove() {
-    setOpen(true); setCandidates(null); setCandidate(''); setViewName(''); setObjectType('view'); setParameterValues({}); setCandidateFilter('');
-    const items = await run('candidates', signal => client.listViewCandidates(alias, signal));
-    if (items) setCandidates(items);
+  // Opening the form reads nothing from the source: listing every object (and describing every procedure) is slow
+  // on large databases, so the user searches by name and only the matches are read.
+  function openApprove() {
+    setOpen(true); setCandidates(null); setSearchedFor(null); setCandidate(''); setViewName(''); setObjectType('view'); setParameterValues({}); setCandidateFilter('');
+  }
+  async function searchCandidates(type: SourceObjectType, text: string) {
+    setCandidate(''); setViewName(''); setParameterValues({});
+    const items = await run('candidates', signal => client.searchViewCandidates(alias, { objectType: type, search: text }, signal));
+    if (items) { setCandidates(items); setSearchedFor(text.trim()); }
+  }
+  function chooseType(type: SourceObjectType) {
+    setObjectType(type); setCandidate(''); setViewName(''); setParameterValues({});
+    // A search already made is repeated for the new type; before that, nothing is read.
+    if (searchedFor !== null) void searchCandidates(type, candidateFilter);
+    else setCandidates(null);
   }
   const chosen = candidates?.find(item => JSON.stringify([item.schemaName, item.objectName, item.objectType]) === candidate) ?? null;
-  const filterText = candidateFilter.trim().toLowerCase();
-  const ofType = (candidates ?? []).filter(item => item.objectType === objectType);
-  const shown = filterText ? ofType.filter(item => `${item.schemaName}.${item.objectName}`.toLowerCase().includes(filterText)) : ofType;
-  const parametersComplete = !chosen?.parameters || chosen.parameters.every(parameter => (parameterValues[parameter.name] ?? '').trim() !== '');
+  const shown = (candidates ?? []).filter(item => item.objectType === objectType);
+  const parametersComplete = !chosen?.parameters || chosen.parameters.every(parameter => parameterValueGiven(parameter.dataType, parameterValues[parameter.name]));
   const type = OBJECT_TYPES.find(item => item.value === objectType)!;
   const objects = t(type.plural);
 
@@ -401,36 +438,116 @@ function ObjectsTab({ client, alias, source, details, busy, open, setOpen, run, 
     if (!view) return;
     setOpen(false);
     const refreshed = await run('approve', signal => client.getDataSource(alias, signal));
-    if (refreshed) onApproved(refreshed, view.name);
+    if (refreshed) onApproved(refreshed, view.id, view.name);
   }
 
+  const canApprove = !!chosen && !!viewName.trim() && parametersComplete && !busy;
+  const approveHint = !chosen
+    ? t('approve.needObject')
+    : !viewName.trim()
+      ? t('approve.needName')
+      : !parametersComplete
+        ? t('approve.needParams')
+        : t('approve.ready', { name: viewName.trim() });
+
   return <>
-    {canManage(source) && !open && <div className="drp-source-actions"><button className="drp-button drp-button-primary" disabled={!!busy || !source.enabled} onClick={() => void openApprove()}>{t('approveOpen')}</button>
-      {!source.enabled && <span className="drp-muted">{t('enableToApprove')}</span>}</div>}
-    {open && <section className="drp-source-panel" aria-label={t('approveOpen')}>
-      <div className="drp-manager-form-heading"><div><h3>{t('approveOpen')}</h3><p>{t('approveLead')}</p></div><button className="drp-button drp-button-small" onClick={() => setOpen(false)}>{t('cancel')}</button></div>
-      <div className="drp-segmented drp-segmented-compact" role="group" aria-label={t('objectType')}>{OBJECT_TYPES.map(item => <button key={item.value} type="button" className={objectType === item.value ? 'active' : ''} aria-pressed={objectType === item.value} onClick={() => { setObjectType(item.value); setCandidate(''); setViewName(''); setParameterValues({}); setCandidateFilter(''); }}>{t(item.label)}</button>)}</div>
-      <p className="drp-muted drp-source-type-hint">{t(type.hint)}</p>
-      {actionError !== null && <ErrorNotice error={actionError} />}
-      {busy === 'candidates' ? <Loading label={t('loading.candidates')} /> : candidates && (ofType.length ? <>
-        <input className="drp-input drp-source-candidate-search" type="search" placeholder={t('candidates.placeholder', { objects, total: ofType.length })} aria-label={t('candidates.search', { objects })} value={candidateFilter} onChange={event => setCandidateFilter(event.target.value)} />
-        {!shown.length && <p className="drp-muted">{t('candidates.noMatch', { objects, term: candidateFilter.trim() })}</p>}
-        <div className="drp-source-candidates" role="radiogroup" aria-label={t('candidates.available', { objects })}>{shown.map(item => { const key = JSON.stringify([item.schemaName, item.objectName, item.objectType]); return <label key={key} className={`drp-source-candidate ${item.approved ? 'approved' : ''}`}><input type="radio" name="drp-view-candidate" value={key} checked={candidate === key} disabled={item.approved} onChange={() => { setCandidate(key); setViewName(item.objectName); setParameterValues({}); }} /><span><strong>{item.schemaName}.{item.objectName}</strong><small>{item.objectType === 'procedure' && item.columnCount === 0 ? t('candidate.columnsLater') : t('candidate.columns', { columns: item.columnCount })}{item.parameters?.length ? t('candidate.parameters', { count: item.parameters.length }) : ''}{item.approved ? t('candidate.approved') : ''}</small></span></label>; })}</div>
-        {chosen?.parameters && chosen.parameters.length > 0 && <fieldset className="drp-source-parameters"><legend>{t('parameters.legend')}</legend><p className="drp-muted">{t('parameters.hint')}</p>{chosen.parameters.map(parameter => { const id = `drp-parameter-${parameter.name.slice(1)}`; return <div key={parameter.name} className="drp-source-parameter"><label className="drp-label" htmlFor={id}>{parameter.name} <small>{PARAMETER_HINT[parameter.dataType] ? t(PARAMETER_HINT[parameter.dataType]!) : undefined}</small></label>{parameter.dataType === 'date'
-          ? <DateField id={id} value={parameterValues[parameter.name] ?? ''} onChange={value => setParameterValues(values => ({ ...values, [parameter.name]: value }))} />
-          : <input id={id} className="drp-input" type="text" inputMode={parameter.dataType === 'integer' || parameter.dataType === 'decimal' ? 'decimal' : undefined} maxLength={4000} value={parameterValues[parameter.name] ?? ''} onChange={event => setParameterValues(values => ({ ...values, [parameter.name]: event.target.value }))} />}</div>; })}</fieldset>}
-        <label className="drp-label" htmlFor="drp-view-name">{t('displayName')}</label><input id="drp-view-name" className="drp-input" value={viewName} maxLength={200} disabled={!candidate} onChange={event => setViewName(event.target.value)} />
-        <div className="drp-manager-actions"><button className="drp-button drp-button-primary" disabled={!chosen || !viewName.trim() || !parametersComplete || !!busy} onClick={() => void approve()}>{busy === 'approve' ? t('approving') : t(APPROVE_LABEL[objectType])}</button></div>
-      </> : <div className="drp-empty drp-empty-compact"><h3>{t('candidates.none.title', { objects })}</h3><p>{t('candidates.none.hint', { objects, permission: objectType === 'procedure' ? 'EXECUTE' : 'SELECT' })}</p></div>)}
+    {canManage(source) && !open && <div className="drp-objects-toolbar">
+      <h3 className="drp-ds-subheading">{t('approvedObjectsTitle')}</h3>
+      <div className="drp-objects-toolbar-actions">
+        {!source.enabled && <span className="drp-muted">{t('enableToApprove')}</span>}
+        <button className="drp-button drp-button-primary" disabled={!!busy || !source.enabled} onClick={openApprove}>{t('approveOpen')}</button>
+      </div>
+    </div>}
+    {open && <section className="drp-source-panel drp-approve-panel" aria-label={t('approveOpen')}>
+      <div className="drp-approve-head">
+        <div className="drp-approve-head-copy">
+          <h3>{t('approveOpen')}</h3>
+          <p className="drp-muted">{t('approveLead')}</p>
+        </div>
+        <div className="drp-approve-head-controls">
+          <div className="drp-segmented drp-segmented-compact drp-approve-types" role="group" aria-label={t('objectType')}>{OBJECT_TYPES.map(item => <button key={item.value} type="button" className={objectType === item.value ? 'active' : ''} aria-pressed={objectType === item.value} onClick={() => chooseType(item.value)}>{t(item.label)}</button>)}</div>
+          <button type="button" className="drp-icon-button" aria-label={t('closeApprove')} onClick={() => setOpen(false)}>×</button>
+        </div>
+      </div>
+
+      {actionError !== null && <div className="drp-approve-alert"><ErrorNotice error={actionError} /></div>}
+
+      <div className="drp-approve-grid">
+        <div className="drp-approve-browse">
+          <form className="drp-source-candidate-search" role="search" aria-label={t('candidates.search', { objects })} onSubmit={event => { event.preventDefault(); void searchCandidates(objectType, candidateFilter); }}>
+            <input className="drp-input" type="search" placeholder={t('candidates.placeholder', { objects })} aria-label={t('candidates.search', { objects })} value={candidateFilter} maxLength={128} onChange={event => setCandidateFilter(event.target.value)} />
+            <button type="submit" className="drp-button" disabled={!!busy}>{t('candidates.searchButton')}</button>
+          </form>
+          <p className="drp-muted drp-source-type-hint">{t(type.hint)}</p>
+          {busy === 'candidates' ? <Loading label={t('loading.candidates')} /> : candidates === null ? <div className="drp-approve-empty-list"><p className="drp-muted">{t('candidates.searchHint', { objects, limit: CANDIDATE_LIMIT })}</p></div> : (shown.length ? <>
+            {shown.length >= CANDIDATE_LIMIT && <p className="drp-muted drp-approve-truncated" role="status">{t('candidates.truncated', { objects, limit: CANDIDATE_LIMIT })}</p>}
+            <div className="drp-source-candidates" role="radiogroup" aria-label={t('candidates.available', { objects })}>{shown.map(item => {
+              const key = JSON.stringify([item.schemaName, item.objectName, item.objectType]);
+              return <label key={key} className={`drp-source-candidate ${item.approved ? 'approved' : ''}`}>
+                <input type="radio" name="drp-view-candidate" value={key} checked={candidate === key} disabled={item.approved} onChange={() => { setCandidate(key); setViewName(item.objectName); setParameterValues({}); }} />
+                <span className="drp-source-candidate-main">
+                  <strong>{item.schemaName}.{item.objectName}</strong>
+                  <small>{item.objectType === 'procedure' && item.columnCount === 0 ? t('candidate.columnsLater') : t('candidate.columns', { columns: item.columnCount })}{item.parameters?.length ? t('candidate.parameters', { count: item.parameters.length }) : ''}{item.approved ? t('candidate.approved') : ''}</small>
+                </span>
+              </label>;
+            })}</div>
+          </> : searchedFor ? <div className="drp-approve-empty-list"><p className="drp-muted" role="status">{t('candidates.noMatch', { objects, term: searchedFor })}</p></div>
+            : <div className="drp-empty drp-empty-compact"><h3>{t('candidates.none.title', { objects })}</h3><p>{t('candidates.none.hint', { objects, permission: objectType === 'procedure' ? 'EXECUTE' : 'SELECT' })}</p></div>)}
+        </div>
+
+        <div className="drp-approve-config">
+          {chosen ? <>
+            <div className="drp-approve-selected">
+              <span className="drp-badge drp-badge-success">{t(OBJECT_LABEL[chosen.objectType] ?? 'type.view')}</span>
+              <code>{chosen.schemaName}.{chosen.objectName}</code>
+            </div>
+            <div className="drp-approve-field">
+              <label className="drp-label" htmlFor="drp-view-name">{t('displayName')}</label>
+              <input id="drp-view-name" className="drp-input" value={viewName} maxLength={200} disabled={!candidate} onChange={event => setViewName(event.target.value)} />
+            </div>
+            {chosen.parameters && chosen.parameters.length > 0 && <fieldset className="drp-source-parameters"><legend>{t('parameters.legend')}</legend><p className="drp-muted">{t('parameters.hint')}</p><div className="drp-approve-param-list">{chosen.parameters.map(parameter => {
+              const id = `drp-parameter-${parameter.name.slice(1)}`;
+              return <div key={parameter.name} className="drp-source-parameter">
+                <label className="drp-label" htmlFor={id}><strong>{parameter.name}</strong>{PARAMETER_HINT[parameter.dataType] ? <small>{t(PARAMETER_HINT[parameter.dataType]!)}</small> : null}</label>
+                {parameter.dataType === 'date'
+                  ? <DateField id={id} value={parameterValues[parameter.name] ?? ''} onChange={value => setParameterValues(values => ({ ...values, [parameter.name]: value }))} />
+                  : <input id={id} className="drp-input" type="text" inputMode={parameter.dataType === 'integer' || parameter.dataType === 'decimal' ? 'decimal' : undefined} maxLength={4000} value={parameterValues[parameter.name] ?? ''} onChange={event => setParameterValues(values => ({ ...values, [parameter.name]: event.target.value }))} />}
+              </div>;
+            })}</div></fieldset>}
+          </> : <div className="drp-approve-config-empty">
+            <h4>{t('approve.selectPrompt')}</h4>
+            <p className="drp-muted">{t('approve.selectHint')}</p>
+          </div>}
+        </div>
+      </div>
+
+      <div className="drp-approve-footer">
+        <span className="drp-manager-help">{approveHint}</span>
+        <div className="drp-approve-footer-actions">
+          <button type="button" className="drp-button" disabled={!!busy} onClick={() => setOpen(false)}>{t('cancel')}</button>
+          <button type="button" className="drp-button drp-button-primary" disabled={!canApprove} onClick={() => void approve()}>{busy === 'approve' ? t('approving') : t(APPROVE_LABEL[objectType])}</button>
+        </div>
+      </div>
     </section>}
     <div ref={objectsRef} tabIndex={-1} className="drp-source-objects">
     {details.views.length ? <div className="drp-source-views">{details.views.map(view => <section key={view.id} className="drp-source-view" aria-label={view.name}>
-      <div className="drp-source-view-header"><div><strong>{view.name}</strong><small>{view.schemaName}.{view.objectName}</small></div>{view.origin === 'excelSnapshot' ? <span className="drp-badge">{t('excelSnapshot')}</span> : <span className="drp-badge drp-source-type-badge">{t(OBJECT_LABEL[view.objectType] ?? 'type.view')}</span>}{onCreateDataset && source.enabled && <button className="drp-button drp-button-small" onClick={() => onCreateDataset(view.id)}>{t('newDataset')}</button>}
-        {canManage(source) && <span className="drp-source-view-actions">
-          <button type="button" className="drp-button drp-button-small" disabled={!!busy} aria-label={objectT('editFor', { name: view.name })} onClick={() => { clearNotice(); setEditing(view); }}>{objectT('edit')}</button>
-          <button type="button" className="drp-button drp-button-small drp-button-danger" disabled={!!busy} aria-label={objectT('removeFor', { name: view.name })} onClick={() => { clearNotice(); setRemoving(view); }}>{objectT('remove')}</button>
-        </span>}</div>
-      {view.datasets.length ? <table className="drp-source-datasets"><thead><tr><th scope="col">{t('datasets.dataset')}</th><th scope="col">{t('datasets.id')}</th><th scope="col">{t('datasets.status')}</th><th scope="col">{t('datasets.version')}</th></tr></thead><tbody>{view.datasets.map(dataset => <tr key={dataset.draftId ?? dataset.datasetId}><td>{dataset.name || t('untitledDraft')}</td><td><code>{dataset.datasetId}</code></td><td><span className={`drp-badge ${dataset.status === 'Published' ? 'drp-badge-success' : ''}`}>{DATASET_STATUS[dataset.status] ? t(DATASET_STATUS[dataset.status]!) : dataset.status}</span></td><td>{dataset.publishedVersion ? `v${dataset.publishedVersion}` : '—'}</td></tr>)}</tbody></table>
+      <div className="drp-source-view-header">
+        <div className="drp-source-view-title">
+          <div className="drp-source-view-name-row">
+            <strong>{view.name}</strong>
+            {view.origin === 'excelSnapshot' ? <span className="drp-badge">{t('excelSnapshot')}</span> : <span className="drp-badge">{t(OBJECT_LABEL[view.objectType] ?? 'type.view')}</span>}
+          </div>
+          <small>{view.schemaName}.{view.objectName}</small>
+        </div>
+        <div className="drp-source-view-actions">
+          {onCreateDataset && source.enabled && <button className={`drp-button drp-button-small${view.datasets.length === 0 ? ' drp-button-primary' : ''}`} onClick={() => onCreateDataset(view.id)}>{t('newDataset')}</button>}
+          {canManage(source) && <>
+            <button type="button" className="drp-button drp-button-small" disabled={!!busy} aria-label={objectT('editFor', { name: view.name })} onClick={() => { clearNotice(); setEditing(view); }}>{objectT('edit')}</button>
+            <button type="button" className="drp-button drp-button-small drp-button-danger" disabled={!!busy} aria-label={objectT('removeFor', { name: view.name })} onClick={() => { clearNotice(); setRemoving(view); }}>{objectT('remove')}</button>
+          </>}
+        </div>
+      </div>
+      {view.datasets.length ? <table className="drp-source-datasets"><thead><tr><th scope="col">{t('datasets.dataset')}</th><th scope="col">{t('datasets.id')}</th><th scope="col">{t('datasets.status')}</th><th scope="col">{t('datasets.version')}</th></tr></thead><tbody>{view.datasets.map(dataset => <tr key={dataset.draftId ?? dataset.datasetId}><td>{onOpenDataset ? <button type="button" className="drp-ds-open" aria-label={t('openDataset', { name: dataset.name || dataset.datasetId })} onClick={() => onOpenDataset({ draftId: dataset.draftId, datasetId: dataset.datasetId })}><strong>{dataset.name || t('untitledDraft')}</strong></button> : (dataset.name || t('untitledDraft'))}</td><td><code>{dataset.datasetId}</code></td><td><span className={`drp-badge ${dataset.status === 'Published' ? 'drp-badge-success' : ''}`}>{DATASET_STATUS[dataset.status] ? t(DATASET_STATUS[dataset.status]!) : dataset.status}</span></td><td>{dataset.publishedVersion ? `v${dataset.publishedVersion}` : '—'}</td></tr>)}</tbody></table>
         : <p className="drp-muted drp-source-no-datasets">{t(view.objectType === 'procedure' ? 'noDatasets.procedure' : view.objectType === 'table' ? 'noDatasets.table' : 'noDatasets.view')}</p>}
     </section>)}</div> : !open && <div className="drp-empty drp-empty-compact"><h3>{t('noObjects.title')}</h3><p>{canManage(source) ? t('noObjects.manage') : t('noObjects.use')}</p></div>}
     </div>
