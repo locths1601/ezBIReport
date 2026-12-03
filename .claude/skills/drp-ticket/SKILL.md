@@ -26,8 +26,8 @@ Done when you can name: story ID, AC list, non-goals, files to touch, and any co
 
 - Touching a wire DTO, schema, OpenAPI path or TS type → use the `drp-contract-change` skill.
 - Touching `database/migrations` → use the `drp-metadata-migration` skill.
-- UI in `packages/react-sdk` / `apps/*` → use the `drp-ui-ux` skill (`api-sql` + `studio-jwt` launchers for SQL mode).
-- Each behaviour with data or security impact gets the happy path plus at least two negative tests. Where tests live: backend checks in `backend/Reporting.SmokeTests` (Demo store), `Reporting.AuthTests` (signed JWT), `Reporting.SqlTests` (real SQL); contract tests in `tests/contracts`; frontend `*.test.ts(x)` beside the source (Vitest); browser flows in `tests/e2e` (Playwright).
+- UI in `packages/react-sdk` / `apps/*` → use the `drp-ui-ux` skill (`api-sql` + `studio` / `host-demo` launchers).
+- Each behaviour with data or security impact gets the happy path plus at least two negative tests. Where tests live: in-process backend checks in `backend/Reporting.SmokeTests`; HTTP, signed-JWT, tenant-isolation and real SQL checks in `backend/Reporting.SqlTests` (needs a disposable SQL Server, else NOT RUN); contract tests in `tests/contracts`; frontend `*.test.ts(x)` beside the source (Vitest). There is no browser E2E suite.
 
 ## 4. Verify and self-review
 

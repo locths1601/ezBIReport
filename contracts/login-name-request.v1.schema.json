@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/login-name-request.v1.schema.json",
+  "description": "ADR-032: an exact login name (add an administrator or an existing account, or look an account up). There is no search.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "loginName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+    }
+  },
+  "required": [
+    "loginName"
+  ]
+}

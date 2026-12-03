@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pickOption, selectedValue } from './ui/test-utils';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { openMultiSelect, pickOption, selectedValue } from './ui/test-utils';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
 import type { ApprovedViewDetails, DatasetDraftResponse, DatasetDraftWrite, ExcelImportPreviewResponse, ExcelImportResponse } from '@drp/contracts';
 import { DatasetManager } from './dataset-manager';
+import { LocaleProvider } from './i18n/core';
 
 afterEach(cleanup);
 const viewId = '36d0705d-5a1e-4b55-bb83-27cc49502001';
@@ -88,11 +89,11 @@ describe('DatasetManager', () => {
     render(<DatasetManager client={mockClient()} />);
     await chooseApprovedView();
     expect(screen.getByText('decimal · Nullable')).toBeTruthy();
-    const region = screen.getByRole('group', { name: 'Allowed calculations for Region' });
     // Text fields can be counted, or counted once per distinct value (ADR-019).
-    expect(region.querySelectorAll('input[type=checkbox]').length).toBe(2);
-    expect(region.textContent).toContain('Count');
-    expect(region.textContent).toContain('Distinct count');
+    const regionItems = await openMultiSelect('Allowed calculations for Region');
+    expect(regionItems.map(item => item.textContent)).toEqual(['Count', 'Distinct count']);
+    fireEvent.click(regionItems[1]);
+    expect(screen.getByRole('button', { name: 'Allowed calculations for Region' }).textContent).toContain('Distinct count');
     expect(screen.queryByLabelText('Connection string')).toBeNull();
     expect(screen.queryByLabelText('SQL')).toBeNull();
   });
@@ -174,14 +175,6 @@ describe('DatasetManager', () => {
     expect(await screen.findByText('No approved source objects')).toBeTruthy();
   });
 
-  it('explains unavailable demo authoring without inventing a Data Engineer identity', async () => {
-    const client = mockClient({ listApprovedViews: vi.fn().mockRejectedValue(new ReportingError(501, 'capability_unavailable', 'Not available.')) });
-    render(<DatasetManager client={client} />);
-    expect(await screen.findByText('Dataset management is not available in this workspace')).toBeTruthy();
-    expect(screen.getByText(/Dataset authoring requires a SQL-backed workspace and Data Engineer access/)).toBeTruthy();
-    expect(screen.queryByLabelText('Dataset ID')).toBeNull();
-  });
-
   it('clears metadata and ignores a stale discovery response when the authenticated client changes', async () => {
     let complete!: (value: ApprovedViewDetails) => void;
     const oldClient = mockClient({ getApprovedView: vi.fn().mockReturnValue(new Promise<ApprovedViewDetails>(resolve => { complete = resolve; })) });
@@ -243,5 +236,128 @@ describe('DatasetManager initial approved view (ADR-021)', () => {
     render(<DatasetManager client={client} initialApprovedViewId="36d0705d-5a1e-4b55-bb83-27cc49509999" />);
     await screen.findByLabelText('Approved source object');
     expect(client.getApprovedView).not.toHaveBeenCalled();
+  });
+});
+
+describe('DatasetManager list and field table', () => {
+  const v1: DatasetDraftResponse = { id: '36d0705d-5a1e-4b55-bb83-27cc49502011', revision: 3, status: 'Published', publishedVersion: 1, draft: savedDraft };
+  const v2: DatasetDraftResponse = { id: '36d0705d-5a1e-4b55-bb83-27cc49502012', revision: 3, status: 'Published', publishedVersion: 2, draft: { ...savedDraft, name: 'Sales orders' } };
+  const working: DatasetDraftResponse = { id: '36d0705d-5a1e-4b55-bb83-27cc49502013', revision: 4, status: 'Draft', publishedVersion: null, draft: { ...savedDraft, name: 'Sales orders' } };
+  const other: DatasetDraftResponse = { id: '36d0705d-5a1e-4b55-bb83-27cc49502014', revision: 1, status: 'Draft', publishedVersion: null, draft: { ...savedDraft, datasetId: 'hr.headcount', name: 'Headcount' } };
+
+  it('lists one row per dataset with its published version and work in progress', async () => {
+    const client = mockClient({ listDatasetDrafts: vi.fn().mockResolvedValue([v1, working, v2, other]) });
+    render(<DatasetManager client={client} />);
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[1]!).getByText('Sales orders')).toBeTruthy();
+    expect(within(rows[1]!).getByText('v2')).toBeTruthy();
+    expect(within(rows[1]!).getByText('2 versions')).toBeTruthy();
+    expect(within(rows[1]!).getByText('Draft · Revision 4')).toBeTruthy();
+    expect(within(rows[0]!).getByText('Not published')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search datasets' }), { target: { value: 'head' } });
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search datasets' }), { target: { value: '' } });
+    await pickOption('Status', 'Published');
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Headcount/ })).toBeNull();
+  });
+
+  it('opens the work in progress, switches between versions and returns to the list', async () => {
+    const client = mockClient({ listDatasetDrafts: vi.fn().mockResolvedValue([v1, working, v2]), getDatasetDraft: vi.fn().mockImplementation(async (id: string) => [v1, v2, working].find(item => item.id === id)) });
+    render(<DatasetManager client={client} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Sales orders/ }));
+    await screen.findByLabelText('Dataset ID');
+    expect(client.getDatasetDraft).toHaveBeenLastCalledWith(working.id, expect.any(AbortSignal));
+    const versions = screen.getByRole('group', { name: 'Versions of this dataset' });
+    expect(within(versions).getAllByRole('button').map(item => item.textContent)).toEqual(['Draft', 'v2', 'v1']);
+    fireEvent.click(within(versions).getByRole('button', { name: 'v1' }));
+    await waitFor(() => expect(screen.getByText('Published v1 is immutable.')).toBeTruthy());
+    expect((screen.getByLabelText('Dataset name') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(button('Create next version'));
+    expect(screen.getByRole('heading', { name: 'Saved dataset: next version' })).toBeTruthy();
+    expect(screen.getByText('New version after v2')).toBeTruthy();
+    // Leaving an unsaved next version asks first.
+    fireEvent.click(button('← All datasets'));
+    expect(screen.getByRole('alert').textContent).toContain('has unsaved changes');
+    fireEvent.click(button('Keep editing'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Dataset ID')).toBeTruthy();
+    fireEvent.click(button('← All datasets'));
+    fireEvent.click(button('Discard changes'));
+    expect(await screen.findByRole('table')).toBeTruthy();
+  });
+
+  it('leaves a saved draft without asking when nothing changed', async () => {
+    const client = mockClient({ listDatasetDrafts: vi.fn().mockResolvedValue([working]), getDatasetDraft: vi.fn().mockResolvedValue(working) });
+    render(<DatasetManager client={client} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Sales orders/ }));
+    await screen.findByLabelText('Description');
+    fireEvent.click(button('← All datasets'));
+    expect(await screen.findByRole('table')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Sales orders/ }));
+    fireEvent.change(await screen.findByLabelText('Description'), { target: { value: 'Changed.' } });
+    fireEvent.click(button('+ New dataset'));
+    expect(screen.getByRole('alert').textContent).toContain('Start a new dataset and lose them');
+  });
+
+  it('includes, clears and searches fields, and explains an invalid or duplicate field ID', async () => {
+    render(<DatasetManager client={mockClient()} />);
+    await chooseApprovedView();
+    expect(screen.getByText(/2 of 2 included/)).toBeTruthy();
+    fireEvent.click(button('Clear all'));
+    expect(screen.getByText(/0 of 2 included/)).toBeTruthy();
+    expect(screen.getAllByText('Not in the dataset')).toHaveLength(2);
+    fireEvent.click(button('Include all'));
+    expect(screen.getByText(/2 of 2 included/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search fields' }), { target: { value: 'reven' } });
+    expect(screen.queryByLabelText('Include Region')).toBeNull();
+    expect(screen.getByLabelText('Include Revenue')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search fields' }), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Field ID for Revenue'), { target: { value: 'Region' } });
+    expect(screen.getAllByText('Used by another field.')).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText('Field ID for Revenue'), { target: { value: '9revenue' } });
+    expect(screen.getByText('Start with a letter; letters, digits, . _ or - only.')).toBeTruthy();
+    expect(screen.getByLabelText('Field ID for Revenue').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('lists everything publishing still needs, then says what to do next', async () => {
+    render(<DatasetManager client={mockClient()} />);
+    await chooseApprovedView();
+    // Every required field is named at once, next to the buttons, not one at a time.
+    expect(screen.getByRole('button', { name: 'Go to Dataset ID' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Go to Business grain' })).toBeTruthy();
+    // The source's fields come in already ticked, so only these two are open.
+    expect(screen.queryByRole('button', { name: 'Go to At least one field' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Dataset ID'), { target: { value: 'sales.orders' } });
+    expect(screen.queryByRole('button', { name: 'Go to Dataset ID' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Business grain'), { target: { value: 'One row per order' } });
+    // Nothing is missing any more, so the hint takes over and names the next step.
+    expect(screen.getByText('Save your changes. You can save an incomplete draft.')).toBeTruthy();
+    fireEvent.click(button('Save dataset draft'));
+    expect(await screen.findByText('Saved. Validate the draft before publishing.')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Publishing steps' }).textContent).toContain('(done)');
+  });
+
+  it('marks the required fields and jumps to the one a person picks', async () => {
+    render(<DatasetManager client={mockClient()} />);
+    await chooseApprovedView();
+    expect(screen.getByLabelText('Business grain').getAttribute('aria-required')).toBe('true');
+    expect(screen.getAllByText('Required').length).toBe(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Business grain' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Business grain'));
+  });
+
+  it('shows the editor and the Excel import panel in Vietnamese inside a vi LocaleProvider', async () => {
+    render(<LocaleProvider locale="vi"><DatasetManager client={mockClient()} /></LocaleProvider>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dataset' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Dataset mới' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '+ Dataset mới' })).toBeTruthy();
+    expect(screen.getByLabelText('Đối tượng nguồn đã duyệt')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập từ file Excel' }));
+    expect(await screen.findByRole('heading', { name: 'Nhập workbook .xlsx' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Kiểm tra workbook' })).toBeTruthy();
+    expect(screen.getByLabelText('Dòng tiêu đề')).toBeTruthy();
   });
 });

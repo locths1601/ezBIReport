@@ -39,15 +39,21 @@ internal sealed partial class SqlSuite
             await ExpectPlatformAsync(async () => { await service.TestAsync(tenantA, "source-b", cancellationToken); }, 404, "a foreign alias cannot be tested");
             var details = await service.GetAsync(tenantA, "source-a", cancellationToken);
             Check(details.Views.Any(view => view.Id == ApprovedA.ToString("D")), "source details list its approved views");
-            var test = await service.TestAsync(tenantA, "source-a", cancellationToken);
-            Check(test.Status == "healthy" && !test.Message.Contains(SourceAEnvironment, StringComparison.Ordinal), "connection test opens the read connection and reports a sanitized result");
+            Check(listA[0].YourAccess == "use" && listA[0].LastTest is null, "a Use grant shows the source read-only (ADR-031)");
 
             foreach (var manage in new Func<Task>[] {
+                async () => await service.TestAsync(tenantA, "source-a", cancellationToken),
+                async () => await service.ListActivityAsync(tenantA, "source-a", cancellationToken),
+                async () => await service.GetAccessAsync(tenantA, "source-a", cancellationToken),
                 async () => await service.ListSecretReferencesAsync(tenantA, cancellationToken),
                 async () => await service.ListViewCandidatesAsync(tenantA, "source-a", cancellationToken),
-                async () => await service.SetEnabledAsync(tenantA, "source-a", new(false), cancellationToken) })
+                async () => await service.UpdateAsync(tenantA, "source-a", new(false), cancellationToken) })
                 await ExpectPlatformAsync(manage, 404, "managing sources requires CanManageSources");
             await SqlAsync("UPDATE drp.DatasetAuthorPermissions SET CanManageSources=1 WHERE MembershipId IN(@a,@b)", ("@a", MemberA), ("@b", MemberB));
+            var test = await service.TestAsync(tenantA, "source-a", cancellationToken);
+            Check(test.Status == "healthy" && !test.Message.Contains(SourceAEnvironment, StringComparison.Ordinal), "connection test opens the read connection and reports a sanitized result");
+            var tested = (await service.ListAsync(tenantA, cancellationToken)).Single();
+            Check(tested.YourAccess == "all" && tested.LastTest is { Status: "healthy" } last && last.TestedAt == test.CheckedAt, "the last connection test is stored and listed");
 
             var references = await service.ListSecretReferencesAsync(tenantA, cancellationToken);
             Check(references.Count == 2 && references.Single(item => item.Reference == $"env:{SourceAEnvironment}").InUse
@@ -68,9 +74,9 @@ internal sealed partial class SqlSuite
             Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.ApprovedViews WHERE ApprovedViewId=@id AND TenantId=N'tenant-a' AND SourceAlias=N'source-a'", ("@id", Guid.Parse(approved.Id))) == 1,
                 "registering a view creates an approved view for dataset authoring");
 
-            var disabled = await service.SetEnabledAsync(tenantA, "source-a", new(false), cancellationToken);
+            var disabled = await service.UpdateAsync(tenantA, "source-a", new(false), cancellationToken);
             Check(!disabled.Enabled && (await repository.ListDatasetsAsync(tenantA, cancellationToken)).Count == 0, "disabling a source hides its datasets from the catalog");
-            var enabled = await service.SetEnabledAsync(tenantA, "source-a", new(true), cancellationToken);
+            var enabled = await service.UpdateAsync(tenantA, "source-a", new(true), cancellationToken);
             Check(enabled.Enabled && await ScalarAsync<int>("SELECT COUNT(*) FROM drp.DataSourceAdminAudit WHERE TenantId=N'tenant-a'") >= 3, "source changes are audited");
             await ExpectSqlAsync(() => SqlAsync("DELETE drp.DataSourceAdminAudit"), 51020, "data source audit records are immutable");
         }

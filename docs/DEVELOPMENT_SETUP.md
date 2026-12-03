@@ -19,13 +19,13 @@ Before setting up the project, ensure the following runtimes and tools are insta
 | **PowerShell** | `7.0+` (`pwsh`) | Windows built-in or PowerShell Core |
 | **Git** | `2.40+` | `C:\Program Files\Git\cmd\git.exe` |
 
-*(Optional for SQL Mode)*: Microsoft SQL Server 2022 or Azure SQL Edge with SQL Server Authentication enabled.
+**Required:** a development Microsoft SQL Server 2022 or Azure SQL Edge with SQL Server Authentication enabled. DRP always runs with SQL Server metadata and JWT authentication; there is no in-memory demo mode (ADR-027 in [DECISIONS.md](DECISIONS.md)).
 
 ---
 
-## 2. Quick-Start (Development Mode — 3 Minutes)
+## 2. Quick-Start (local SQL Server)
 
-The default development mode uses high-fidelity synthetic fixtures for tenant catalog, query execution, and draft persistence. No external database or cloud credentials are required.
+The API needs a migrated `DRP_Metadata`, a metadata connection string and an HTTPS issuer/audience before it starts. Do the one-time setup in [BUILD.md §6](BUILD.md#6-run-and-debug-in-an-ide) (signing key, user secret, migrations and first administrator, `connections.json`) and section 3 below first.
 
 ### Step 1: Install Dependencies & Setup Virtual Environment
 Run from the repository root:
@@ -46,34 +46,34 @@ In Terminal 1:
 ```powershell
 dotnet run --project backend/Reporting.Api
 ```
-- API will start and bind to `http://127.0.0.1:5050`.
+- Uses the launch profile **Reporting.Api (local SQL)** and binds to `http://127.0.0.1:5050`.
 - Verify anonymous health endpoint:
   ```powershell
   Invoke-RestMethod http://127.0.0.1:5050/health
-  # Response: {"status":"ok","mode":"development-fixtures"}
+  # Response: {"status":"ok","mode":"sql-metadata"}
   ```
 
 ### Step 3: Start the Frontend Reporting Studio
 In Terminal 2:
 ```powershell
-npm run dev:studio
+npm run dev
 ```
-- Open `http://localhost:5173` in your browser.
-- Reporting Studio will launch with pre-configured sample datasets (`sales.orders`).
+- Open `http://localhost:5173` in your browser and sign in with a DRP account (or choose **Use an access token instead**).
+- Datasets come from your tenant databases once a Data Engineer has registered a source and published a dataset (sample: [database/samples/hr/README.md](../database/samples/hr/README.md)).
 
 ### Step 4: Start the Embedded Host Demo
 In Terminal 3:
 ```powershell
 npm run dev:host
 ```
-- Open `http://localhost:5174` in your browser.
+- Open `http://localhost:5174` in your browser and paste a DRP access token. It is kept in memory only; **Disconnect** forgets it.
 - Demonstrates embedded `<ReportViewer>`, `<DashboardViewer>`, and deep-link routing (`?artifact=<id>`).
 
 ---
 
-## 3. SQL Server Production & Integration Mode
+## 3. SQL Server Setup (local and production)
 
-To run against a real SQL Server instance:
+DRP always runs against SQL Server. Set it up once per environment:
 
 ### Step 1: Prepare the Metadata Database
 1. Create a dedicated database in SQL Server named `DRP_Metadata`.
@@ -81,18 +81,17 @@ To run against a real SQL Server instance:
    ```powershell
    $env:DRP_METADATA_CONNECTION_STRING="Server=localhost;Database=DRP_Metadata;User Id=drp_admin;Password=YourPassword!;Encrypt=True;"
    ```
-3. Apply explicit transactional migrations (001–011):
+3. Apply explicit transactional migrations (001–016):
    ```powershell
    dotnet run --project backend/Reporting.Migrations -- apply
    ```
    See [METADATA.md](METADATA.md) for rollback and verification.
 
-### Step 2: Configure API for SQL Mode
+### Step 2: Configure the API
 Set these as process environment variables or through a secret manager. ASP.NET Core does not read `.env` files by itself; `.env.example` is only a list of keys.
 ```ini
 ASPNETCORE_ENVIRONMENT=Production   # or Development for local testing
-Store__Mode=SqlServer
-Authentication__Mode=Jwt
+# Required: the API refuses to start without the metadata connection string and an HTTPS issuer + audience.
 Authentication__Issuer=https://identity.yourcompany.com/
 Authentication__Audience=https://reporting.yourcompany.com/api
 # Optional: Authentication__PublicKeyPem=-----BEGIN PUBLIC KEY-----...
@@ -164,23 +163,13 @@ What `scripts/Verify.ps1` executes, in order:
 2. **Python Contract Tests:** JSON Schema and OpenAPI checks (`npm run test:contracts`).
 3. **.NET build** of `DynamicReporting.slnx` into `.local/verify-build/`.
 4. **C# Contract Parity:** DTO serialization round-trip and strict-rejection checks.
-5. **Backend Smoke Suite:** query compiler, Excel reader defences, PDF/XLSX golden output, revision tracking.
-6. **Tenant Security Suite:** signed JWTs, tenant boundaries, cross-tenant attack rejection.
-7. **SQL integration suite**, only when `DRP_SQL_TEST_ADMIN_CONNECTION` is set; otherwise it prints `NOT RUN`.
-8. **TypeScript typecheck** across all five workspaces (`npm run typecheck`).
-9. **Production build** of packages and both apps (`npm run build`).
-10. **Frontend unit tests** with Vitest (`npm test`).
+5. **Backend Smoke Suite:** in-process checks for validation, rendering/export (PDF/XLSX golden output), Excel reader defences, the connections file, identity, source objects and IIS static hosting.
+6. **SQL integration suite**, only when `DRP_SQL_TEST_ADMIN_CONNECTION` points at a disposable SQL Server; otherwise it prints `NOT RUN`. It is the only suite that covers HTTP, signed JWTs, tenant boundaries and cross-tenant attack rejection.
+7. **TypeScript typecheck** across all five workspaces (`npm run typecheck`).
+8. **Production build** of packages and both apps (`npm run build`).
+9. **Frontend unit tests** with Vitest (`npm test`).
 
-Browser E2E tests are **not** part of the gate. Run them separately:
-```powershell
-npm run test:e2e
-```
-
-Playwright starts the API, Studio and host-demo itself, but `reuseExistingServer` keeps any dev server
-already listening on 5050/5173/5174 — including the SQL-mode launchers `api-sql` and `studio-jwt`, which
-the suite cannot drive (demo fixtures are missing and Studio asks for a DRP sign-in). Since 2026-11-24
-`tests/e2e/global-setup.ts` probes both ports first and fails in seconds naming the server to stop,
-instead of letting every spec time out. Stop those launchers before running the suite.
+There is no browser E2E suite: the Playwright tests and the separate signed-JWT auth suite ran on Demo mode and were removed with it on 2026-11-25.
 
 Test counts change as tests are added; see [TEST_REPORT.md](TEST_REPORT.md) for the last recorded run. `npm run verify` now fails when PowerShell cannot start or is killed (fixed 2026-11-15).
 

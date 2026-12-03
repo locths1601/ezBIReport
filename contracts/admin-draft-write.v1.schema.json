@@ -85,7 +85,7 @@
         ],
         "additionalProperties": false
       },
-      "maxItems": 100
+      "maxItems": 200
     },
     "parameters": {
       "description": "ADR-024: procedure parameters viewers of the published dataset may change, with the label they read.",

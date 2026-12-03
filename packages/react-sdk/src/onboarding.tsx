@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DropdownMenu } from 'radix-ui';
+import { renderRich, translate, useI18n, type DrpLocale, type MessageKey, type Params } from './i18n/core';
+import { onboardingMessages } from './i18n/messages/onboarding';
 
 /**
  * First-run onboarding: a welcome that asks what the person will do, and guided tours that point at the real
@@ -27,7 +29,7 @@ export interface Tour {
 
 export interface OnboardingProgress { welcomed: boolean; done: string[] }
 
-/** Wording of the onboarding UI. Defaults are Vietnamese; a host may pass its own. */
+/** Wording of the onboarding UI. Defaults follow the locale; a host may pass its own. */
 export interface OnboardingLabels {
   skipTour: string;
   back: string;
@@ -52,25 +54,37 @@ export interface OnboardingLabels {
   showWelcome: string;
 }
 
-export const DEFAULT_LABELS: OnboardingLabels = {
-  skipTour: 'Bỏ qua',
-  back: 'Quay lại',
-  next: 'Tiếp',
-  done: 'Xong',
-  welcomeEyebrow: 'CHÀO MỪNG ĐẾN VỚI DRP',
-  welcomeTitle: name => `Chào ${name}, bạn sẽ làm gì nhiều nhất ở đây?`,
-  welcomeBody: <>Chọn một mục để xem hướng dẫn hai phút ngay trên màn hình thật. Các mục còn lại bạn xem sau ở <strong>Help</strong> phía trên bên phải.</>,
-  toursLabel: 'Các hướng dẫn',
-  stepCount: count => `${count} bước`,
-  skipForNow: 'Để sau',
-  startTour: 'Bắt đầu',
-  help: 'Trợ giúp',
-  helpLeft: left => `Trợ giúp, còn ${left} hướng dẫn chưa xem`,
-  checklist: (done, total) => `Bắt đầu nhanh · đã xem ${done}/${total}`,
-  tourDone: ' (đã xem)',
-  tourNotTaken: ' (chưa xem)',
-  showWelcome: 'Mở lại màn hình chào mừng',
-};
+/** The onboarding wording for a locale, from the `onboarding` catalog (ADR-033). */
+export function onboardingLabels(locale: DrpLocale): OnboardingLabels {
+  const t = (key: MessageKey<typeof onboardingMessages.en>, params?: Params) => translate(onboardingMessages, locale, key, params);
+  return {
+    skipTour: t('skipTour'),
+    back: t('back'),
+    next: t('next'),
+    done: t('done'),
+    welcomeEyebrow: t('welcomeEyebrow'),
+    welcomeTitle: name => t('welcomeTitle', { name }),
+    welcomeBody: renderRich(t('welcomeBody'), { strong: chunk => <strong>{chunk}</strong> }),
+    toursLabel: t('toursLabel'),
+    stepCount: count => t('stepCount', { count }),
+    skipForNow: t('skipForNow'),
+    startTour: t('startTour'),
+    help: t('help'),
+    helpLeft: left => t('helpLeft', { count: left }),
+    checklist: (done, total) => t('checklist', { done, total }),
+    tourDone: t('tourDone'),
+    tourNotTaken: t('tourNotTaken'),
+    showWelcome: t('showWelcome'),
+  };
+}
+
+/** English labels. Before ADR-033 these defaults were Vietnamese; Vietnamese now comes from `locale="vi"`. */
+export const DEFAULT_LABELS: OnboardingLabels = onboardingLabels('en');
+
+function useLabels(labels?: Partial<OnboardingLabels>): OnboardingLabels {
+  const { locale } = useI18n();
+  return useMemo(() => ({ ...onboardingLabels(locale), ...labels }), [locale, labels]);
+}
 
 const STORAGE = 'drp.onboarding.v1:';
 
@@ -129,7 +143,7 @@ export interface GuidedTourProps {
 }
 
 export function GuidedTour({ tour, onNavigate, onClose, labels }: GuidedTourProps) {
-  const text = { ...DEFAULT_LABELS, ...labels };
+  const text = useLabels(labels);
   const [index, setIndex] = useState(0);
   const step = tour.steps[index]!;
   const titleId = useId();
@@ -194,7 +208,7 @@ export interface WelcomeProps {
 
 /** The first screen a new user sees: what DRP is for them and where to start. */
 export function OnboardingWelcome({ name, tours, suggested, onStart, onSkip, labels }: WelcomeProps) {
-  const text = { ...DEFAULT_LABELS, ...labels };
+  const text = useLabels(labels);
   const titleId = useId();
   const [choice, setChoice] = useState(suggested ?? tours[0]?.id ?? '');
   const first = useRef<HTMLButtonElement | null>(null);
@@ -234,7 +248,7 @@ export interface HelpMenuProps {
 
 /** "Help" in the top bar: every tour, ticked when finished, and the welcome again. */
 export function HelpMenu({ tours, done, onStart, onWelcome, labels }: HelpMenuProps) {
-  const text = { ...DEFAULT_LABELS, ...labels };
+  const text = useLabels(labels);
   const left = tours.filter(tour => !done.includes(tour.id)).length;
   return <DropdownMenu.Root modal={false}>
     <DropdownMenu.Trigger asChild>

@@ -46,8 +46,37 @@ internal sealed partial class SqlSuite
                 WHERE ImportSecretReference IS NOT NULL;
             """);
         await SqlAsync("DELETE drp.Tenants WHERE TenantId=N'upgrade-probe'");
+        // ADR-031: migration 014 gives existing Data Engineers Use on existing sources, so nobody loses access.
+        await MetadataMigrator.ApplyToVersionAsync(metadata, 13, cancellationToken);
+        var engineerProbe = Guid.NewGuid(); var ownerProbe = Guid.NewGuid(); var customerProbe = Guid.NewGuid();
+        await SqlAsync("""
+            INSERT drp.Tenants(TenantId,Name,IsEnabled) VALUES(N'seed-probe',N'Seed probe',1);
+            INSERT drp.Applications(AppId,Name,IsEnabled) VALUES(N'seed-app',N'Seed app',1);
+            INSERT drp.ApplicationTenants(TenantId,AppId,IsEnabled) VALUES(N'seed-probe',N'seed-app',1);
+            INSERT drp.Memberships(TenantId,AppId,MembershipId,Issuer,Subject,IsEnabled) VALUES
+              (N'seed-probe',N'seed-app',@engineer,N'https://seed.test',N'engineer',1),(N'seed-probe',N'seed-app',@owner,N'https://seed.test',N'owner',1),
+              (N'seed-probe',N'seed-app',@customer,N'https://seed.test',N'customer',1);
+            INSERT drp.DatasetAuthorPermissions(TenantId,AppId,MembershipId,CanDiscover,CanManage,CanPublish,IsEnabled,CanManageSources) VALUES
+              (N'seed-probe',N'seed-app',@engineer,1,1,0,1,0),(N'seed-probe',N'seed-app',@owner,1,1,1,1,1);
+            INSERT drp.TenantDataSources(TenantId,Alias,SecretReference,ServerName,DatabaseName,IsEnabled) VALUES
+              (N'seed-probe',N'seed-one',N'env:DRP_SOURCE_SEED_ONE',N'seed-server',N'SeedOne',1),(N'seed-probe',N'seed-two',N'env:DRP_SOURCE_SEED_TWO',N'seed-server',N'SeedTwo',1);
+            """, ("@engineer", engineerProbe), ("@owner", ownerProbe), ("@customer", customerProbe));
         await MetadataMigrator.ApplyAsync(metadata, cancellationToken);
-        Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.SchemaMigrations") == 12
+        Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.DataSourceGrants WHERE MembershipId=@m AND CanManage=0 AND GrantedBy=N'migration:014'", ("@m", engineerProbe)) == 2
+            && await ScalarAsync<int>("SELECT COUNT(*) FROM drp.DataSourceGrants WHERE MembershipId IN(@o,@c)", ("@o", ownerProbe), ("@c", customerProbe)) == 0
+            && await ScalarAsync<int>("SELECT COUNT(*) FROM drp.EffectiveDataSourceGrants WHERE MembershipId=@o AND CanManage=1", ("@o", ownerProbe)) == 2,
+            "migration 014 keeps existing Data Engineers on existing sources (Use), and CanManageSources still manages every source");
+        await SqlAsync("""
+            DELETE drp.DataSourceGrants WHERE TenantId=N'seed-probe';
+            DELETE drp.DatasetAuthorPermissions WHERE TenantId=N'seed-probe';
+            DELETE drp.TenantDataSources WHERE TenantId=N'seed-probe';
+            DELETE drp.Memberships WHERE TenantId=N'seed-probe';
+            DELETE drp.ApplicationTenants WHERE TenantId=N'seed-probe';
+            DELETE drp.Applications WHERE AppId=N'seed-app';
+            DELETE drp.Tenants WHERE TenantId=N'seed-probe';
+            """);
+        await MetadataMigrator.ApplyAsync(metadata, cancellationToken);
+        Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.SchemaMigrations") == 18
             && await ScalarAsync<int>("SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID(N'drp') AND name IN(N'Artifacts',N'ArtifactGrants',N'ArtifactVersions',N'ArtifactVersionDatasetPins')") == 4
             && (await ScalarAsync<byte[]>("SELECT ScriptChecksum FROM drp.SchemaMigrations WHERE Version=1")).SequenceEqual(checksum),
             "v5 adds the SQL artifact store and reapplying exact migrations is an unchanged no-op");
@@ -136,7 +165,7 @@ internal sealed partial class SqlSuite
         await using (var connection = new SqlConnection(databases.ConnectionString(databases.MetadataName)))
         {
             await connection.OpenAsync(cancellationToken);
-            await using var command = new SqlCommand("EXECUTE AS USER=N'drp_test_runtime'; SELECT SchemaChecksum FROM drp.SchemaMigrations WHERE Version=12", connection) { CommandTimeout = 10 };
+            await using var command = new SqlCommand("EXECUTE AS USER=N'drp_test_runtime'; SELECT SchemaChecksum FROM drp.SchemaMigrations WHERE Version=18", connection) { CommandTimeout = 10 };
             var recorded = (byte[])(await command.ExecuteScalarAsync(cancellationToken) ?? throw new TestFailure("Runtime could not read the migration ledger."));
             await using var resource = typeof(Reporting.Infrastructure.SqlServer.SqlMetadataRepository).Assembly.GetManifestResourceStream("DRP.Metadata.Fingerprint.002.sql") ?? throw new TestFailure("Missing runtime schema fingerprint resource.");
             using var reader = new StreamReader(resource, Encoding.UTF8);

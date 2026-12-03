@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/public-session-request.v1.schema.json",
+  "description": "ADR-029: open a public link. The secret travels in this body, never in an API URL.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "secret": {
+      "type": "string",
+      "pattern": "^drpl_[A-Za-z0-9_-]{43}$"
+    }
+  },
+  "required": [
+    "secret"
+  ]
+}

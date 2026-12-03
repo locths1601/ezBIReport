@@ -1,7 +1,8 @@
 import type { AdminAccessCatalog, AdminArtifactGrant, AdminDatasetGrant } from '@drp/contracts';
+import { useT } from './i18n/core';
+import { accessGrantsMessages } from './i18n/messages/accessGrants';
 
 type ArtifactRight = keyof Omit<AdminArtifactGrant, 'artifactId'>;
-const RIGHT_LABELS: Record<ArtifactRight, string> = { canRead: 'Open', canExecute: 'Run', canExport: 'Export', canEdit: 'Edit', canPublish: 'Publish' };
 const ALL_RIGHTS: ArtifactRight[] = ['canRead', 'canExecute', 'canExport', 'canEdit', 'canPublish'];
 const NONE: Omit<AdminArtifactGrant, 'artifactId'> = { canRead: false, canEdit: false, canPublish: false, canExecute: false, canExport: false };
 
@@ -17,6 +18,7 @@ export interface AccessGrantsProps {
 
 /** Dataset and report grants with implied rights: using a dataset implies seeing it; run, export, edit and publish imply open; export implies run. */
 export function AccessGrants({ catalog, datasets, artifacts, disabled, rights = ALL_RIGHTS, onChange }: AccessGrantsProps) {
+  const t = useT(accessGrantsMessages);
   const datasetGrant = (id: string): AdminDatasetGrant => datasets.find(item => item.datasetId === id) ?? { datasetId: id, canRead: false, canQuery: false };
   const artifactGrant = (id: string): AdminArtifactGrant => artifacts.find(item => item.artifactId === id) ?? { artifactId: id, ...NONE };
 
@@ -47,26 +49,26 @@ export function AccessGrants({ catalog, datasets, artifacts, disabled, rights = 
   const everyArtifact = catalog.artifacts.every(artifact => { const grant = artifactGrant(artifact.id); return grant.canRead && rights.every(right => grant[right]); });
 
   return <>
-    <fieldset className="drp-access-group" disabled={disabled}><legend>Datasets</legend>
+    <fieldset className="drp-access-group" disabled={disabled}><legend>{t('datasets')}</legend>
       {catalog.datasets.length ? <div className="drp-access-actions">
-        <button type="button" className="drp-button drp-button-small" aria-label="Grant all datasets" disabled={everyDataset} onClick={() => onChange({ datasets: allDatasets(), artifacts })}>Grant all</button>
-        <button type="button" className="drp-button drp-button-small" aria-label="Clear all datasets" disabled={!datasets.length} onClick={() => onChange({ datasets: [], artifacts })}>Clear</button>
+        <button type="button" className="drp-button drp-button-small" aria-label={t('grantAllDatasets')} disabled={everyDataset} onClick={() => onChange({ datasets: allDatasets(), artifacts })}>{t('grantAll')}</button>
+        <button type="button" className="drp-button drp-button-small" aria-label={t('clearAllDatasets')} disabled={!datasets.length} onClick={() => onChange({ datasets: [], artifacts })}>{t('clear')}</button>
       </div> : null}
-      {catalog.datasets.length ? <table className="drp-access-table"><thead><tr><th scope="col">Dataset</th><th scope="col">Can see</th><th scope="col">Can use in reports</th></tr></thead><tbody>
+      {catalog.datasets.length ? <table className="drp-access-table"><thead><tr><th scope="col">{t('dataset')}</th><th scope="col">{t('canSee')}</th><th scope="col">{t('canUse')}</th></tr></thead><tbody>
         {catalog.datasets.map(dataset => { const grant = datasetGrant(dataset.id); return <tr key={dataset.id}><th scope="row">{dataset.name}<small>{dataset.id}</small></th>
-          <td><input type="checkbox" aria-label={`${dataset.name}: can see`} checked={grant.canRead} onChange={event => setDataset(dataset.id, { canRead: event.target.checked })} /></td>
-          <td><input type="checkbox" aria-label={`${dataset.name}: can use in reports`} checked={grant.canQuery} onChange={event => setDataset(dataset.id, { canQuery: event.target.checked })} /></td></tr>; })}
-      </tbody></table> : <p className="drp-muted">This workspace has no datasets yet.</p>}
+          <td><input type="checkbox" aria-label={t('canSeeFor', { name: dataset.name })} checked={grant.canRead} onChange={event => setDataset(dataset.id, { canRead: event.target.checked })} /></td>
+          <td><input type="checkbox" aria-label={t('canUseFor', { name: dataset.name })} checked={grant.canQuery} onChange={event => setDataset(dataset.id, { canQuery: event.target.checked })} /></td></tr>; })}
+      </tbody></table> : <p className="drp-muted">{t('noDatasets')}</p>}
     </fieldset>
-    <fieldset className="drp-access-group" disabled={disabled}><legend>Reports and dashboards</legend>
+    <fieldset className="drp-access-group" disabled={disabled}><legend>{t('reports')}</legend>
       {catalog.artifacts.length ? <div className="drp-access-actions">
-        <button type="button" className="drp-button drp-button-small" aria-label="Grant all reports" disabled={everyArtifact} onClick={() => onChange({ datasets, artifacts: allArtifacts() })}>Grant all</button>
-        <button type="button" className="drp-button drp-button-small" aria-label="Clear all reports" disabled={!artifacts.length} onClick={() => onChange({ datasets, artifacts: [] })}>Clear</button>
+        <button type="button" className="drp-button drp-button-small" aria-label={t('grantAllReports')} disabled={everyArtifact} onClick={() => onChange({ datasets, artifacts: allArtifacts() })}>{t('grantAll')}</button>
+        <button type="button" className="drp-button drp-button-small" aria-label={t('clearAllReports')} disabled={!artifacts.length} onClick={() => onChange({ datasets, artifacts: [] })}>{t('clear')}</button>
       </div> : null}
-      {catalog.artifacts.length ? <table className="drp-access-table"><thead><tr><th scope="col">Report</th>{rights.map(right => <th key={right} scope="col">{RIGHT_LABELS[right]}</th>)}</tr></thead><tbody>
-        {catalog.artifacts.map(artifact => { const grant = artifactGrant(artifact.id); return <tr key={artifact.id}><th scope="row">{artifact.name}<small>{artifact.kind === 'dashboard' ? 'Dashboard' : 'Report'}</small></th>
-          {rights.map(right => <td key={right}><input type="checkbox" aria-label={`${artifact.name}: ${RIGHT_LABELS[right].toLowerCase()}`} checked={grant[right]} onChange={event => setArtifact(artifact.id, { [right]: event.target.checked })} /></td>)}</tr>; })}
-      </tbody></table> : <p className="drp-muted">No reports or dashboards yet.</p>}
+      {catalog.artifacts.length ? <table className="drp-access-table"><thead><tr><th scope="col">{t('report')}</th>{rights.map(right => <th key={right} scope="col">{t(`right.${right}`)}</th>)}</tr></thead><tbody>
+        {catalog.artifacts.map(artifact => { const grant = artifactGrant(artifact.id); return <tr key={artifact.id}><th scope="row">{artifact.name}<small>{artifact.kind === 'dashboard' ? t('dashboard') : t('report')}</small></th>
+          {rights.map(right => <td key={right}><input type="checkbox" aria-label={t(`rightFor.${right}`, { name: artifact.name })} checked={grant[right]} onChange={event => setArtifact(artifact.id, { [right]: event.target.checked })} /></td>)}</tr>; })}
+      </tbody></table> : <p className="drp-muted">{t('noReports')}</p>}
     </fieldset>
   </>;
 }

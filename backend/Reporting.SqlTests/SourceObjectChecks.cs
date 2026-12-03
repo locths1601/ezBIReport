@@ -48,11 +48,14 @@ internal sealed partial class SqlSuite
                 && candidates.All(item => item.ObjectName != "usp_WithOutput"), "candidates list tables and procedures with parameter types, without OUTPUT procedures");
 
             await ExpectPlatformAsync(async () => { await admin.RegisterViewAsync(tenantA, "source-a", new("rpt", "usp_Headcount", "Missing value", "procedure"), cancellationToken); }, 400, "a procedure needs a value for every parameter");
-            await ExpectPlatformAsync(async () => { await admin.RegisterViewAsync(tenantA, "source-a", new("rpt", "usp_TempTable", "Temp", "procedure"), cancellationToken); }, 400, "a procedure whose result cannot be described is rejected");
+            // ADR-023 (later revision): SQL Server cannot describe a procedure that reads a temporary table, so approval runs it
+            // once inside a rolled-back transaction to capture its columns, instead of refusing it.
+            var captured = await admin.RegisterViewAsync(tenantA, "source-a", new("rpt", "usp_TempTable", "Temp", "procedure"), cancellationToken);
+            Check(!string.IsNullOrEmpty(captured.Id), "a procedure SQL Server cannot describe is approved by one rolled-back capture run");
             await ExpectPlatformAsync(async () => { await admin.RegisterViewAsync(tenantA, "source-a", new("rpt", "usp_Headcount", "As table", "table"), cancellationToken); }, 400, "the object type must match the database object");
             var tableApproval = await admin.RegisterViewAsync(tenantA, "source-a", new("dbo", "SourceObjectEmployees", "Employees table", "table"), cancellationToken);
             var procedureApproval = await admin.RegisterViewAsync(tenantA, "source-a", new("rpt", "usp_Headcount", "Headcount (min 10)", "procedure", [new("@MinHeadcount", "10")]), cancellationToken);
-            Check(await ScalarAsync<int>("SELECT COUNT(*) FROM dbo.SourceObjectSideEffects") == 0, "approving a procedure does not execute it");
+            Check(await databases.ScalarAsync<int>(databases.TenantAName, "SELECT COUNT(*) FROM dbo.SourceObjectSideEffects", cancellationToken) == 0, "approving a procedure does not execute it");
             var details = await admin.GetAsync(tenantA, "source-a", cancellationToken);
             Check(details.Views.Single(view => view.Id == tableApproval.Id).ObjectType == "table" && details.Views.Single(view => view.Id == procedureApproval.Id).ObjectType == "procedure",
                 "source details report the object type");
@@ -65,17 +68,19 @@ internal sealed partial class SqlSuite
                 Check(draft.PublishedVersion == 1, $"{id}: a dataset on the object validates and publishes");
                 await SqlAsync("INSERT drp.DatasetGrants(TenantId,AppId,MembershipId,DatasetId,CanRead,CanQuery,IsEnabled) VALUES(N'tenant-a',N'studio',@member,@id,1,1,1)", ("@member", MemberA), ("@id", id));
             }
+            // Grants are read when the request context is resolved, so resolve it again after granting the new datasets.
+            tenantA = await repository.ResolveAsync(Issuer, "user-a", "tenant-a", "studio", cancellationToken);
             var fromTable = await executor.ExecuteAsync(tenantA, new(1, "objects.table", [], [new("headcount", "sum", "total")], [], [], 10), cancellationToken);
             Check((decimal?)fromTable.Rows[0]["total"] == 36m || Convert.ToDecimal(fromTable.Rows[0]["total"]) == 36m, "a table dataset aggregates its rows");
             var fromProcedure = await executor.ExecuteAsync(tenantA, new(1, "objects.procedure", ["department"], [new("headcount", "sum", "total")], [], [new("department", "asc")], 10), cancellationToken);
             Check(fromProcedure.Rows.Count == 2 && fromProcedure.Rows.All(row => Convert.ToDecimal(row["total"]) == 15m), "a procedure dataset runs with its fixed parameter value and groups the result");
-            Check(await ScalarAsync<int>("SELECT COUNT(*) FROM dbo.SourceObjectSideEffects") == 0, "data changes made by the procedure are rolled back");
+            Check(await databases.ScalarAsync<int>(databases.TenantAName, "SELECT COUNT(*) FROM dbo.SourceObjectSideEffects", cancellationToken) == 0, "data changes made by the procedure are rolled back");
             // ADR-023 amendment 2: queries arriving together share one run and still get their own results.
             var together = await Task.WhenAll(
                 executor.ExecuteAsync(tenantA, new(1, "objects.procedure", [], [new("headcount", "sum", "total")], [], [], 10), cancellationToken),
                 executor.ExecuteAsync(tenantA, new(1, "objects.procedure", ["department"], [new("headcount", "sum", "total")], [], [new("department", "asc")], 10), cancellationToken));
             Check(Convert.ToDecimal(together[0].Rows[0]["total"]) == 30m && together[1].Rows.Count == 2
-                && await ScalarAsync<int>("SELECT COUNT(*) FROM dbo.SourceObjectSideEffects") == 0,
+                && await databases.ScalarAsync<int>(databases.TenantAName, "SELECT COUNT(*) FROM dbo.SourceObjectSideEffects", cancellationToken) == 0,
                 "procedure queries sent together get their own results from one rolled-back run");
 
             await databases.ExecuteAsync(databases.TenantAName, """

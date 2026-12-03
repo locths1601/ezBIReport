@@ -162,9 +162,16 @@ public static class SourceObjectChecks
         Check(Rejected(() => SqlProcedureSource.CapturedColumns([]))
             && Rejected(() => SqlProcedureSource.CapturedColumns([("A", "int", 4, 10, 0, true), ("a", "int", 4, 10, 0, true)]))
             && Rejected(() => SqlProcedureSource.CapturedColumns([("", "int", 4, 10, 0, true)]))
-            && Rejected(() => SqlProcedureSource.CapturedColumns([("Flag", "bit", 1, 1, 0, true)]))
             && Rejected(() => SqlProcedureSource.CapturedColumns([("Doc", "xml", -1, 0, 0, true)])),
             "captured procedure columns: empty results, duplicate or blank names and unsupported types are rejected");
+        var flag = SqlProcedureSource.CapturedColumns([("IsBirthdayThisMonth", "bit", 1, 1, 0, true)])[0];
+        Check(flag.SqlType == "tinyint" && flag.DataType == "integer" && SqlProcedureSource.ColumnType(flag) == "tinyint"
+            && SqlProcedureSource.ReadCapturedColumns(SourceObjectTypes.Procedure, SqlProcedureSource.SerializeColumns([flag]))!.Single() == flag,
+            "captured procedure columns: bit is read as tinyint 0/1 and survives the stored round trip");
+        (string?, string, int, int, int, bool)[] Wide(int count) => Enumerable.Range(1, count).Select(index => ((string?)$"Col{index}", "int", 4, 10, 0, true)).ToArray();
+        Check(SqlProcedureSource.CapturedColumns(Wide(SqlDatasetSchemaInspector.MaxColumns)).Count == 200
+            && Rejected(() => SqlProcedureSource.CapturedColumns(Wide(SqlDatasetSchemaInspector.MaxColumns + 1))),
+            "captured procedure columns: up to 200 columns are accepted, 201 are rejected");
         var stored = SqlProcedureSource.SerializeColumns(captured);
         Check(SqlProcedureSource.ReadCapturedColumns(SourceObjectTypes.Procedure, stored)!.SequenceEqual(captured)
             && SqlProcedureSource.ReadCapturedColumns(SourceObjectTypes.Procedure, null) is null,

@@ -13,5 +13,6 @@
       "isAdmin": false
     }
   ],
-  "mustChangePassword": false
+  "mustChangePassword": false,
+  "isPlatformAdmin": false
 }

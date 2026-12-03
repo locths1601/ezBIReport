@@ -1,4 +1,6 @@
 import type { ExportSnapshotPage } from '@drp/contracts';
+import { translate, type DrpLocale } from './i18n/core';
+import { snapshotMessages } from './i18n/messages/snapshot';
 
 /**
  * ADR-025: a picture of what the viewer sees, for a dashboard PDF. The page is drawn through an SVG
@@ -97,16 +99,23 @@ async function drawPage(root: HTMLElement, width: number, height: number, scale:
   return image;
 }
 
-export interface CaptureOptions { scale?: number; quality?: number; blockSelector?: string }
+export interface CaptureOptions {
+  scale?: number;
+  quality?: number;
+  blockSelector?: string;
+  /** Language of the errors a person may see. Default 'en'. */
+  locale?: DrpLocale;
+}
 
 /** Draws `root` as JPEG page slices for a dashboard PDF. */
 export async function captureForPdf(root: HTMLElement, options: CaptureOptions = {}): Promise<ExportSnapshotPage[]> {
   const scale = options.scale ?? 1.5;
   const quality = options.quality ?? 0.9;
+  const locale = options.locale ?? 'en';
   const rect = root.getBoundingClientRect();
   const width = Math.ceil(root.scrollWidth || rect.width);
   const height = Math.ceil(root.scrollHeight || rect.height);
-  if (width < 1 || height < 1) throw new Error('Nothing to export on this page.');
+  if (width < 1 || height < 1) throw new Error(translate(snapshotMessages, locale, 'nothingToExport'));
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(options.blockSelector ?? ':scope > *, .drp-bi-grid > *'));
   // Only innermost blocks count: a container such as the grid spans every visual and would forbid every cut.
   const blocks = candidates.filter(element => !candidates.some(other => other !== element && element.contains(other))).map(element => {
@@ -114,14 +123,14 @@ export async function captureForPdf(root: HTMLElement, options: CaptureOptions =
     return { top: box.top - rect.top, bottom: box.bottom - rect.top };
   });
   const slices = planSlices(height, blocks, width / PAGE_ASPECT);
-  if (slices.length > MAX_SLICES) throw new Error(`This page is too long for one PDF (more than ${MAX_SLICES} pages). Export a shorter page.`);
+  if (slices.length > MAX_SLICES) throw new Error(translate(snapshotMessages, locale, 'tooLong', { max: String(MAX_SLICES) }));
   const image = await drawPage(root, width, height, scale);
   return slices.map(([top, bottom]) => {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(width * scale);
     canvas.height = Math.max(1, Math.round((bottom - top) * scale));
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('This browser cannot draw the page.');
+    if (!context) throw new Error(translate(snapshotMessages, locale, 'cannotDraw'));
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, Math.round(top * scale), canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);

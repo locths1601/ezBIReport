@@ -79,6 +79,42 @@ describe('Data Engineer client contracts', () => {
     const payload = fetcher.mock.calls.map(call => call[1].body ?? '').join('');
     for (const key of ['tenantId', 'connectionString', 'serverName', 'databaseName', 'password']) expect(payload).not.toContain(`"${key}"`);
   });
+  it('manages groups with their role, members and grants only (ADR-031)', async () => {
+    const fetcher = vi.fn().mockImplementation(async (_url: string, init: { method: string }) => init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}'));
+    const client = new ReportingClient({ baseUrl: '/reporting', getAccessToken: () => 'host-token', fetch: fetcher });
+    const group = { name: 'HR', role: 'reportCreator' as const, enabled: true, memberIds: ['u1'], datasets: [], artifacts: [], sources: [{ alias: 'ezhr', access: 'use' as const, ...({ tenantId: 'x' } as object) }] };
+    await client.listGroups();
+    await client.createGroup(group);
+    await client.updateGroup('g1', { ...group, description: 'Phòng nhân sự' });
+    expect(await client.deleteGroup('g1')).toBeUndefined();
+    await client.updateUser('u1', { displayName: 'Lan', enabled: true, isAdmin: false, canCreateReports: true, author: { discover: false, manage: false, publish: false, manageSources: false }, datasets: [], artifacts: [], role: 'reportCreator' });
+    const calls = fetcher.mock.calls.map(call => [call[0], call[1].method, call[1].body === undefined ? undefined : JSON.parse(call[1].body)]);
+    expect(calls.slice(0, 4)).toEqual([
+      ['/reporting/v1/admin/groups', 'GET', undefined],
+      ['/reporting/v1/admin/groups', 'POST', { name: 'HR', role: 'reportCreator', enabled: true, memberIds: ['u1'], datasets: [], artifacts: [], sources: [{ alias: 'ezhr', access: 'use' }] }],
+      ['/reporting/v1/admin/groups/g1', 'PUT', { name: 'HR', description: 'Phòng nhân sự', role: 'reportCreator', enabled: true, memberIds: ['u1'], datasets: [], artifacts: [], sources: [{ alias: 'ezhr', access: 'use' }] }],
+      ['/reporting/v1/admin/groups/g1', 'DELETE', undefined],
+    ]);
+    expect(calls[4]![2]).toMatchObject({ role: 'reportCreator' });
+  });
+  it('edits a data source, its access list and reads its activity (ADR-031)', async () => {
+    const fetcher = vi.fn().mockImplementation(async () => new Response('{}'));
+    const client = new ReportingClient({ baseUrl: '/reporting', getAccessToken: () => 'host-token', fetch: fetcher });
+    await client.updateDataSource('sales', { displayName: 'Sales', description: '' });
+    await client.updateDataSource('sales', { secretReference: 'env:DRP_SOURCE_SALES_2', enabled: true });
+    await client.registerDataSource({ alias: 'hr', secretReference: 'env:DRP_SOURCE_HR', displayName: 'HR', description: null });
+    await client.getDataSourceAccess('sales');
+    await client.setDataSourceAccess('sales', { grants: [{ userId: 'u1', access: 'manage', ...({ tenantId: 'other' } as object) }] });
+    await client.listDataSourceActivity('sales');
+    expect(fetcher.mock.calls.map(call => [call[0], call[1].method, call[1].body === undefined ? undefined : JSON.parse(call[1].body)])).toEqual([
+      ['/reporting/v1/admin/sources/sales', 'PUT', { displayName: 'Sales', description: '' }],
+      ['/reporting/v1/admin/sources/sales', 'PUT', { enabled: true, secretReference: 'env:DRP_SOURCE_SALES_2' }],
+      ['/reporting/v1/admin/sources', 'POST', { alias: 'hr', secretReference: 'env:DRP_SOURCE_HR', displayName: 'HR' }],
+      ['/reporting/v1/admin/sources/sales/access', 'GET', undefined],
+      ['/reporting/v1/admin/sources/sales/access', 'PUT', { grants: [{ userId: 'u1', access: 'manage' }] }],
+      ['/reporting/v1/admin/sources/sales/activity', 'GET', undefined],
+    ]);
+  });
   it('sends viewer parameter values with an artifact query only when there are some (ADR-024)', async () => {
     const fetcher = vi.fn().mockImplementation(async () => new Response('{"columns":[],"rows":[],"hasMore":false}'));
     const client = new ReportingClient({ baseUrl: '', getAccessToken: () => 'host-token', fetch: fetcher });

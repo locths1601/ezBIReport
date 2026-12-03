@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Menu, Select, Toggle } from './index';
-import { pickOption } from './test-utils';
+import { Menu, MultiSelect, Select, Toggle } from './index';
+import { openMultiSelect, pickOption } from './test-utils';
 
 afterEach(cleanup);
 
@@ -32,5 +32,22 @@ describe('ui primitives', () => {
     expect(onSelect).toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('Show legend'));
     expect(onToggle).toHaveBeenCalledWith(true);
+  });
+
+  it('ticks several values in a multi-select and keeps the list open', async () => {
+    const onChange = vi.fn();
+    const options = [{ value: 'sum', label: 'Sum' }, { value: 'avg', label: 'Average' }, { value: 'count', label: 'Count' }];
+    const { rerender } = render(<MultiSelect label="Calculations for Revenue" value={['count']} onChange={onChange} options={options} />);
+    expect(screen.getByRole('button', { name: 'Calculations for Revenue' }).textContent).toContain('Count');
+    const items = await openMultiSelect('Calculations for Revenue');
+    expect(items.map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+    fireEvent.click(items[0]);
+    // Option order, not click order.
+    expect(onChange).toHaveBeenLastCalledWith(['sum', 'count']);
+    expect(screen.getByRole('menu', { name: 'Calculations for Revenue' })).toBeTruthy();
+    fireEvent.click(items[2]);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+    rerender(<MultiSelect label="Calculations for Revenue" value={[]} onChange={onChange} options={options} placeholder="None" />);
+    expect(screen.getByRole('button', { name: 'Calculations for Revenue' }).textContent).toContain('None');
   });
 });

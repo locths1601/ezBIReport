@@ -21,6 +21,6 @@ Full rules: `rules/03_DATA_CONTRACT_SECURITY.md`. A finding below is **P0** (blo
 
 ## Negative tests
 
-Each relevant risk has a test: other tenant's guessed ID, forged tenant header, revoked or unpublished grant, injected field/operator, over-limit input, revoked export right before execution, stale response. Two-tenant cases go in `backend/Reporting.AuthTests` (signed JWT) or `Reporting.SqlTests`.
+Each relevant risk has a test: other tenant's guessed ID, forged tenant header, revoked or unpublished grant, injected field/operator, over-limit input, revoked export right before execution, stale response. Two-tenant and signed-JWT cases go in `backend/Reporting.SqlTests` (the only HTTP/auth suite; NOT RUN without a disposable SQL Server, so report them as unverified then).
 
 Done when every check has a recorded result and each finding is fixed or reported with severity and a reproduction. For a deeper independent pass, run the review with a fresh subagent using `rules/prompts/INDEPENDENT_REVIEW_AGENT.md`, giving it the diff rather than your conclusions.

@@ -21,6 +21,13 @@ public static class IdentityChecks
     public static int Run()
     {
         checks = 0;
+        // ADR-030: the refresh cookie stays Secure on HTTPS, and on HTTP unless Development or Identity:AllowHttp.
+        Check(Reporting.Api.RefreshCookiePolicy.Secure(isHttps: true, isDevelopment: false, allowHttp: true)
+            && Reporting.Api.RefreshCookiePolicy.Secure(isHttps: true, isDevelopment: true, allowHttp: false)
+            && Reporting.Api.RefreshCookiePolicy.Secure(isHttps: false, isDevelopment: false, allowHttp: false)
+            && !Reporting.Api.RefreshCookiePolicy.Secure(isHttps: false, isDevelopment: false, allowHttp: true)
+            && !Reporting.Api.RefreshCookiePolicy.Secure(isHttps: false, isDevelopment: true, allowHttp: false),
+            "cookie: Secure on HTTPS always; on plain HTTP only Development or an explicit Identity:AllowHttp drops it");
         // Passwords.
         var hash = PasswordHashing.Hash("correct horse battery staple");
         var parts = hash.Split('$');

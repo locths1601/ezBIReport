@@ -12,6 +12,7 @@
     "npm": ">=10"
   },
   "scripts": {
+    "dev": "npm run dev:studio",
     "dev:studio": "npm run dev --workspace=@drp/studio",
     "dev:host": "npm run dev --workspace=@drp/host-demo",
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -19,13 +20,10 @@
     "test": "vitest run",
     "test:contracts": "python -m unittest discover -s tests/contracts -v",
     "test:backend": "dotnet run --project backend/Reporting.SmokeTests",
-    "test:auth": "dotnet run --project backend/Reporting.AuthTests",
     "test:sql": "dotnet run --project backend/Reporting.SqlTests",
-    "test:e2e": "playwright test",
     "verify": "node scripts/verify.cjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
     "@testing-library/react": "16.3.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

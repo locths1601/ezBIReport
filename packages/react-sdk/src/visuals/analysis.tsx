@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import type { DashboardWidget, DatasetDefinition, DrillLevel, QueryFilter, QueryRequest, Scalar, TimeGrain, WidgetEncoding } from '@drp/contracts';
 import { describeFilter, draftToFilter, filterToDraft, newDraftId, operatorLabel, operatorsFor, type FilterDraft } from '../report-designer';
 import { DRILL_TYPES, getVisual, listOf, measureLabel, measureOutputId } from './registry';
-import { GRAIN_LABELS, TIME_GRAINS, filtersForValue, formatPeriod } from './periods';
+import { TIME_GRAINS, filtersForValue, formatPeriod } from './periods';
 import { Select, Toggle } from '../ui';
+import { DEFAULT_LOCALE, translate, useI18n, useT, type DrpLocale } from '../i18n/core';
+import { analysisMessages } from '../i18n/messages/analysis';
 
 export { DRILL_TYPES };
 
@@ -39,9 +41,12 @@ export function drillSpec(widget: Pick<DashboardWidget, 'type' | 'query' | 'enco
   return { query, encoding };
 }
 
-export function drillLevelLabel(level: DrillLevel, dataset: DatasetDefinition | undefined): string {
+/** `locale` defaults to English, so callers outside a LocaleProvider read as before (ADR-033). */
+export function drillLevelLabel(level: DrillLevel, dataset: DatasetDefinition | undefined, locale: DrpLocale = DEFAULT_LOCALE): string {
   const label = dataset?.fields.find(field => field.id === level.field)?.label ?? level.field;
-  return level.timeGrain ? `${label} (${GRAIN_LABELS[level.timeGrain].toLowerCase()})` : label;
+  if (!level.timeGrain) return label;
+  const grain = translate(analysisMessages, locale, `grain.${level.timeGrain}`).toLowerCase();
+  return translate(analysisMessages, locale, 'levelWithGrain', { field: label, grain });
 }
 
 /** Height of the drill bar above a chart; the chart gets that much less room. */
@@ -57,13 +62,15 @@ export function DrillControls({ title, levels, path, drillMode, dataset, disable
   onUp: () => void;
   onToggleMode: () => void;
 }) {
+  const t = useT(analysisMessages);
+  const { locale } = useI18n();
   if (levels.length < 2) return null;
   const crumbs = path.map((value, index) => levels[index]!.timeGrain ? formatPeriod(value, levels[index]!.timeGrain!) : String(value));
   return <div className="drp-drill-controls" onClick={event => event.stopPropagation()}>
-    <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Drill up in ${title}`} title="Drill up" disabled={disabled || !path.length} onClick={onUp}>↑</button>
-    <button type="button" className={`drp-icon-button drp-icon-button-small${drillMode ? ' active' : ''}`} aria-pressed={drillMode} aria-label={`Drill down on click in ${title}`} title={drillMode ? 'Click a point to drill down (on)' : 'Click a point to drill down (off)'} disabled={disabled || path.length >= levels.length - 1} onClick={onToggleMode}>↓</button>
+    <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('drillUpIn', { title })} title={t('drillUp')} disabled={disabled || !path.length} onClick={onUp}>↑</button>
+    <button type="button" className={`drp-icon-button drp-icon-button-small${drillMode ? ' active' : ''}`} aria-pressed={drillMode} aria-label={t('drillDownIn', { title })} title={drillMode ? t('drillOn') : t('drillOff')} disabled={disabled || path.length >= levels.length - 1} onClick={onToggleMode}>↓</button>
     <span className="drp-drill-crumbs" aria-live="polite">
-      {crumbs.length ? `${crumbs.join(' › ')} › ` : ''}{drillLevelLabel(levels[path.length]!, dataset)}
+      {crumbs.length ? `${crumbs.join(' › ')} › ` : ''}{drillLevelLabel(levels[path.length]!, dataset, locale)}
     </span>
   </div>;
 }
@@ -81,6 +88,7 @@ export function FilterListEditor({ label, dataset, filters, disabled, onChange }
   disabled: boolean;
   onChange: (filters: QueryFilter[]) => void;
 }) {
+  const t = useT(analysisMessages);
   const [drafts, setDrafts] = useState<FilterDraft[]>(() => filters.map(filterToDraft));
   const key = JSON.stringify(filters);
   useEffect(() => {
@@ -101,27 +109,27 @@ export function FilterListEditor({ label, dataset, filters, disabled, onChange }
       const field = filterable.find(item => item.id === draft.field);
       const result = draftToFilter(draft, dataset);
       return <div key={draft.id} className="drp-filter-row">
-        <Select size="sm" label="Filter field" value={draft.field} disabled={disabled}
+        <Select size="sm" label={t('filterField')} value={draft.field} disabled={disabled}
           onChange={value => commit(drafts.map(item => item.id === draft.id ? { ...item, field: value, op: 'eq', value: '' } : item))}
           options={filterable.map(item => ({ value: item.id, label: item.label }))} />
-        {field && <Select size="sm" label="Filter condition" value={draft.op} disabled={disabled}
+        {field && <Select size="sm" label={t('filterCondition')} value={draft.op} disabled={disabled}
           onChange={value => commit(drafts.map(item => item.id === draft.id ? { ...item, op: value as FilterDraft['op'] } : item))}
           options={operatorsFor(field.dataType).map(op => ({ value: op, label: operatorLabel(op, field.dataType) }))} />}
         {draft.op !== 'isNull' && <input
           className="drp-input drp-input-compact"
-          aria-label="Filter value"
+          aria-label={t('filterValue')}
           type={field?.dataType === 'date' && draft.op !== 'in' ? 'date' : 'text'}
           value={draft.value}
-          placeholder={draft.op === 'in' ? 'North, South' : 'Value'}
+          placeholder={draft.op === 'in' ? t('filter.listPlaceholder') : t('filter.valuePlaceholder')}
           disabled={disabled}
           onChange={event => commit(drafts.map(item => item.id === draft.id ? { ...item, value: event.target.value } : item))}
         />}
-        <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Remove filter on ${field?.label ?? draft.field}`} disabled={disabled} onClick={() => commit(drafts.filter(item => item.id !== draft.id))}>×</button>
+        <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('removeFilterOn', { field: field?.label ?? draft.field })} disabled={disabled} onClick={() => commit(drafts.filter(item => item.id !== draft.id))}>×</button>
         {result.error && draft.value !== '' && <small className="drp-filter-error">{result.error}</small>}
       </div>;
     })}
-    {filterable.length > 0 && <button type="button" className="drp-link-button" disabled={disabled} onClick={() => setDrafts([...drafts, { id: newDraftId(), field: filterable[0]!.id, op: 'eq', value: '' }])}>+ Add filter</button>}
-    {!drafts.length && <p className="drp-muted">No filters.</p>}
+    {filterable.length > 0 && <button type="button" className="drp-link-button" disabled={disabled} onClick={() => setDrafts([...drafts, { id: newDraftId(), field: filterable[0]!.id, op: 'eq', value: '' }])}>{t('addFilter')}</button>}
+    {!drafts.length && <p className="drp-muted">{t('noFilters')}</p>}
   </div>;
 }
 
@@ -138,6 +146,8 @@ export function AnalyticsPane({ widget, dataset, disabled, onChange }: {
   disabled: boolean;
   onChange: (patch: { query?: QueryRequest; encoding?: WidgetEncoding }) => void;
 }) {
+  const t = useT(analysisMessages);
+  const { locale } = useI18n();
   const definition = getVisual(widget.type);
   const encoding = widget.encoding ?? {};
   const axisId = listOf(encoding, 'category')[0];
@@ -186,45 +196,45 @@ export function AnalyticsPane({ widget, dataset, disabled, onChange }: {
   const otherDimensions = dataset.fields.filter(field => field.role === 'dimension' && !levels.some(level => level.field === field.id && !level.timeGrain));
   return <div className="drp-format-pane drp-analytics-pane">
     {hasAxis && axisField?.dataType === 'date' && <fieldset className="drp-format-group">
-      <legend>Group dates</legend>
+      <legend>{t('group.legend')}</legend>
       <div className="drp-field-label">
-        Group {axisField.label} by
-        <Select label={`Group ${axisField.label} by`} value={grain ?? ''} disabled={disabled} onChange={value => setGrain(value as TimeGrain | '')}
-          options={[{ value: '', label: 'Each date' }, ...TIME_GRAINS.map(item => ({ value: item, label: GRAIN_LABELS[item] }))]} />
+        {t('groupBy', { field: axisField.label })}
+        <Select label={t('groupBy', { field: axisField.label })} value={grain ?? ''} disabled={disabled} onChange={value => setGrain(value as TimeGrain | '')}
+          options={[{ value: '', label: t('eachDate') }, ...TIME_GRAINS.map(item => ({ value: item, label: t(`grain.${item}`) }))]} />
       </div>
     </fieldset>}
 
     {hasAxis && values.length > 0 && widget.type !== 'matrix' && <fieldset className="drp-format-group">
-      <legend>Top N</legend>
-      <Toggle label="Show only the top or bottom items" checked={Boolean(widget.query.topN)} disabled={disabled} onChange={value => setTopN(value ? {} : null)} />
+      <legend>{t('topN.legend')}</legend>
+      <Toggle label={t('topN.toggle')} checked={Boolean(widget.query.topN)} disabled={disabled} onChange={value => setTopN(value ? {} : null)} />
       {widget.query.topN && <div className="drp-format-grid">
         <div className="drp-field-label">
-          Show
-          <Select label="Top or bottom" value={widget.query.topN.direction} disabled={disabled} onChange={value => setTopN({ direction: value as 'top' | 'bottom' })}
-            options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }]} />
+          {t('topN.showLabel')}
+          <Select label={t('topN.direction')} value={widget.query.topN.direction} disabled={disabled} onChange={value => setTopN({ direction: value as 'top' | 'bottom' })}
+            options={[{ value: 'top', label: t('topN.top') }, { value: 'bottom', label: t('topN.bottom') }]} />
         </div>
         <label className="drp-field-label">
-          Items
+          {t('topN.items')}
           <input type="number" className="drp-input" min={1} max={100} value={widget.query.topN.n} disabled={disabled} onChange={event => {
             const n = Math.round(Number(event.target.value));
             if (n >= 1 && n <= 100) setTopN({ n });
           }} />
         </label>
         <div className="drp-field-label">
-          By
-          <Select label="Rank by" value={widget.query.topN.by} disabled={disabled} onChange={value => setTopN({ by: value })}
+          {t('topN.byLabel')}
+          <Select label={t('topN.rankBy')} value={widget.query.topN.by} disabled={disabled} onChange={value => setTopN({ by: value })}
             options={values.map(id => {
               const measure = widget.query.measures.find(item => measureOutputId(item) === id);
-              return { value: id, label: measure ? measureLabel(measure, dataset) : id };
+              return { value: id, label: measure ? measureLabel(measure, dataset, t.locale) : id };
             })} />
         </div>
       </div>}
     </fieldset>}
 
     {canDrill && <fieldset className="drp-format-group">
-      <legend>Drill-down</legend>
+      <legend>{t('drill.legend')}</legend>
       {axisField?.dataType === 'date' ? <Toggle
-        label={`Drill through ${grain ? 'smaller periods' : 'year, quarter, month and day'}`}
+        label={grain ? t('drillSmallerPeriods') : t('drillDateHierarchy')}
         checked={levels.length >= 2}
         disabled={disabled || grain === 'day' || grain === 'week'}
         onChange={checked => {
@@ -235,18 +245,18 @@ export function AnalyticsPane({ widget, dataset, disabled, onChange }: {
           onChange({ query, encoding: { ...encoding, drillLevels: dateHierarchy(axisId!, start) } });
         }}
       /> : <>
-        <p className="drp-muted drp-format-note">Add the fields to drill into after {axisField?.label ?? 'the category'}.</p>
+        <p className="drp-muted drp-format-note">{t('drillAfter', { field: axisField?.label ?? t('theCategory') })}</p>
         <ol className="drp-drill-levels">
           {levels.slice(1).map((level, index) => <li key={`${level.field}-${index}`}>
-            <span>{drillLevelLabel(level, dataset)}</span>
-            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Remove drill level ${drillLevelLabel(level, dataset)}`} disabled={disabled} onClick={() => setLevels(levels.filter((_, position) => position !== index + 1))}>×</button>
+            <span>{drillLevelLabel(level, dataset, locale)}</span>
+            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('removeDrillLevel', { level: drillLevelLabel(level, dataset, locale) })} disabled={disabled} onClick={() => setLevels(levels.filter((_, position) => position !== index + 1))}>×</button>
           </li>)}
         </ol>
         {levels.length < 4 && <Select
           size="sm"
-          label="Add a drill level"
+          label={t('addDrillLevel')}
           value=""
-          placeholder="+ Add a drill level…"
+          placeholder={t('addDrillLevelPlaceholder')}
           disabled={disabled}
           options={otherDimensions.filter(field => field.id !== axisId).map(field => ({ value: field.id, label: field.label }))}
           onChange={value => {
@@ -258,7 +268,7 @@ export function AnalyticsPane({ widget, dataset, disabled, onChange }: {
         />}
       </>}
     </fieldset>}
-    {!hasAxis && <p className="drp-muted">This visual has no category to group, rank or drill.</p>}
+    {!hasAxis && <p className="drp-muted">{t('noCategory')}</p>}
   </div>;
 }
 

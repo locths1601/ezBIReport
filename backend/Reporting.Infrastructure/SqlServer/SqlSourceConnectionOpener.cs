@@ -13,7 +13,7 @@ public sealed class SqlSourceConnectionOpener(SqlMetadataConnectionFactory metad
         try
         {
             if (source is null) throw new InvalidOperationException();
-            var settings = ConnectionSafety.Parse(connectionString, allowInsecureDevelopment);
+            var settings = ConnectionSafety.Parse(connectionString, allowInsecureDevelopment, metadataFactory.AllowUnverifiedCertificate);
             if (!string.Equals(settings.DataSource, source.ServerName, StringComparison.Ordinal)
                 || !string.Equals(settings.InitialCatalog, source.DatabaseName, StringComparison.Ordinal)
                 || string.Equals(settings.InitialCatalog, metadataFactory.MetadataDatabaseName, StringComparison.OrdinalIgnoreCase))

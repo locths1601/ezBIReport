@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-update-view.v1.schema.json",
+  "description": "ADR-035 D1: rename an approved source object, and for a procedure change its default parameter values while no dataset uses it. The target (source, schema, object, kind) is not editable.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "parameters": {
+      "description": "Procedures only. Omitted: the parameter values stay as they are. Refused with 409 approved_view_in_use once a dataset uses the object.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^@[A-Za-z_][A-Za-z0-9_]{0,126}$"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

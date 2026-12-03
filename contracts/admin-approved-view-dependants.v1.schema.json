@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-approved-view-dependants.v1.schema.json",
+  "description": "ADR-035 D2: what stops an approved source object from being removed. Names and counts only, never data. Empty lists and a zero count mean it can be removed.",
+  "type": "object",
+  "properties": {
+    "datasets": {
+      "description": "Datasets with a draft, a published version or validation evidence on this object.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "properties": {
+          "datasetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "published": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "datasetId",
+          "name",
+          "published"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "excelSnapshotCount": {
+      "description": "Excel snapshots imported into this object.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "datasets",
+    "excelSnapshotCount"
+  ],
+  "additionalProperties": false
+}

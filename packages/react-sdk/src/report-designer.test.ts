@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DatasetDefinition } from '@drp/contracts';
-import { describeFilter, draftToFilter, filterToDraft, operatorsFor, type FilterDraft, type FilterOp } from './report-designer';
+import { describeFilter, draftToFilter, fieldTypeLabel, filterToDraft, operatorLabel, operatorsFor, type FilterDraft, type FilterOp } from './report-designer';
 
 const dataset: DatasetDefinition = {
   schemaVersion: 1, id: 'sales.orders', version: 1, name: 'Sales orders', description: '', grain: 'One row per order',
@@ -55,5 +55,26 @@ describe('draftToFilter', () => {
     expect(describeFilter({ field: 'region', op: 'in', value: ['North', 'South'] }, dataset)).toBe('Region is any of North, South');
     expect(describeFilter({ field: 'revenue', op: 'isNull' }, dataset)).toBe('Revenue is empty');
     expect(operatorsFor('date')).not.toContain('in');
+  });
+});
+
+describe('designer text outside React', () => {
+  it('defaults to English and translates on request (ADR-033)', () => {
+    expect(fieldTypeLabel('integer')).toBe('Whole number');
+    expect(fieldTypeLabel('integer', 'vi')).toBe('Số nguyên');
+    expect(operatorLabel('gte', 'date')).toBe('is on or after');
+    expect(operatorLabel('gte', 'date', 'vi')).toBe('từ ngày');
+    expect(operatorLabel('lte', 'decimal', 'vi')).toBe('tối đa');
+    expect(operatorLabel('isNull', 'string', 'vi')).toBe('để trống');
+  });
+
+  it('explains an incomplete filter in the caller’s language, keeping the field label as written', () => {
+    expect(draftToFilter(draft('region', 'eq', '   '), dataset, 'vi').error).toBe('Hãy nhập một giá trị.');
+    expect(draftToFilter(draft('quantity', 'eq', '1.5'), dataset, 'vi').error).toBe('Hãy nhập số nguyên.');
+    expect(draftToFilter(draft('secret', 'eq', 'A'), dataset, 'vi').error).toBe('Hãy chọn trường để lọc.');
+    expect(draftToFilter(draft('region', 'in', 'North, ,'), dataset, 'vi').filter).toEqual({ field: 'region', op: 'in', value: ['North'] });
+    expect(draftToFilter(draft('quantity', 'in', '1,x'), dataset, 'vi').error).toBe('“x”: Hãy nhập số nguyên.');
+    expect(describeFilter({ field: 'orderDate', op: 'gte', value: '2026-01-01' }, dataset, 'vi')).toBe('Order date từ ngày 2026-01-01');
+    expect(describeFilter({ field: 'revenue', op: 'isNull' }, dataset, 'vi')).toBe('Revenue để trống');
   });
 });

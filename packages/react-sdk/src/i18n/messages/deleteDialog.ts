@@ -1,0 +1,56 @@
+import { defineMessages } from '../core';
+
+/**
+ * The permanent-delete confirmation shared by the report library and the dataset screen
+ * (`delete-dialog.tsx`). ADR-034 D3/D4: the consequence is stated before the click, because
+ * nothing can be undone. Glossary: `src/i18n/GLOSSARY.md`.
+ */
+export const deleteDialogMessages = defineMessages('deleteDialog', {
+  titleReport: 'Delete report {name}?',
+  titleDashboard: 'Delete dashboard {name}?',
+  titleDataset: 'Delete dataset {name}?',
+  permanent: 'This cannot be undone. There is no recycle bin and nothing to restore.',
+  checking: 'Checking what will be deleted with it…',
+  publishedItem: 'This one is published, so its viewers lose access at once.',
+  nothingElseArtifact: 'Nothing else is deleted with it.',
+  nothingElseDataset: 'No report or dashboard uses this dataset, so nothing else is deleted with it.',
+  alsoArtifacts_one: '{count} report or dashboard will be deleted with it:',
+  alsoArtifacts_other: '{count} reports and dashboards will be deleted with it:',
+  alsoLinks_one: '{count} public link will be deleted too and stops working at once, including iframes on other sites.',
+  alsoLinks_other: '{count} public links will be deleted too and stop working at once, including iframes on other sites.',
+  publishedDependants_one: '{count} of them is published, so its viewers lose access at once.',
+  publishedDependants_other: '{count} of them are published, so their viewers lose access at once.',
+  kindReport: 'Report',
+  kindDashboard: 'Dashboard',
+  published: 'Published',
+  draft: 'Draft',
+  cancel: 'Cancel',
+  confirmReport: 'Delete report',
+  confirmDashboard: 'Delete dashboard',
+  confirmDataset: 'Delete dataset',
+  confirmCount_one: 'Delete {count} item',
+  confirmCount_other: 'Delete all {count} items',
+  deleting: 'Deleting…',
+}, {
+  titleReport: 'Xóa báo cáo {name}?',
+  titleDashboard: 'Xóa dashboard {name}?',
+  titleDataset: 'Xóa dataset {name}?',
+  permanent: 'Không thể hoàn tác. Không có thùng rác và không khôi phục lại được.',
+  checking: 'Đang kiểm tra những gì sẽ bị xóa theo…',
+  publishedItem: 'Mục này đã xuất bản, nên người xem mất quyền truy cập ngay.',
+  nothingElseArtifact: 'Không có gì khác bị xóa theo.',
+  nothingElseDataset: 'Không báo cáo hay dashboard nào dùng dataset này, nên không có gì khác bị xóa theo.',
+  alsoArtifacts_other: '{count} báo cáo và dashboard sẽ bị xóa theo:',
+  alsoLinks_other: '{count} liên kết công khai cũng bị xóa và ngừng hoạt động ngay, kể cả iframe trên website khác.',
+  publishedDependants_other: 'Trong đó {count} mục đã xuất bản, nên người xem mất quyền truy cập ngay.',
+  kindReport: 'Báo cáo',
+  kindDashboard: 'Dashboard',
+  published: 'Đã xuất bản',
+  draft: 'Bản nháp',
+  cancel: 'Hủy',
+  confirmReport: 'Xóa báo cáo',
+  confirmDashboard: 'Xóa dashboard',
+  confirmDataset: 'Xóa dataset',
+  confirmCount_other: 'Xóa tất cả {count} mục',
+  deleting: 'Đang xóa…',
+});

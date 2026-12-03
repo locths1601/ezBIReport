@@ -29,6 +29,12 @@ var fixtures = new Dictionary<string, Type>
     ["admin-draft-response"] = typeof(DatasetDraftResponse),
     ["admin-data-source-details"] = typeof(DataSourceDetails),
     ["admin-register-data-source"] = typeof(RegisterDataSourceRequest),
+    ["admin-update-data-source"] = typeof(UpdateDataSourceRequest),
+    ["admin-data-source-access"] = typeof(DataSourceAccess),
+    ["admin-data-source-access-write"] = typeof(UpdateDataSourceAccessRequest),
+    ["admin-data-source-activity"] = typeof(DataSourceActivity[]),
+    ["admin-group"] = typeof(AdminGroup),
+    ["admin-group-write"] = typeof(AdminGroupWrite),
     ["admin-register-view"] = typeof(RegisterApprovedViewRequest),
     ["auth-login"] = typeof(AuthLoginRequest),
     ["auth-session"] = typeof(AuthSession),
@@ -37,7 +43,15 @@ var fixtures = new Dictionary<string, Type>
     ["admin-create-user"] = typeof(AdminCreateUserRequest),
     ["admin-update-user"] = typeof(AdminUpdateUserRequest),
     ["admin-create-api-client"] = typeof(AdminCreateApiClientRequest),
-    ["admin-update-api-client"] = typeof(AdminUpdateApiClientRequest)
+    ["admin-update-api-client"] = typeof(AdminUpdateApiClientRequest),
+    ["embed-token-request"] = typeof(EmbedTokenRequest),
+    ["embed-settings"] = typeof(EmbedSettings),
+    ["public-session-request"] = typeof(PublicSessionRequest),
+    ["platform-create-workspace"] = typeof(PlatformCreateWorkspaceRequest),
+    ["platform-update-workspace"] = typeof(PlatformUpdateWorkspaceRequest),
+    ["platform-workspace"] = typeof(PlatformWorkspace),
+    ["login-name-request"] = typeof(LoginNameRequest),
+    ["platform-update-account"] = typeof(PlatformUpdateAccountRequest)
 };
 var checks = 0;
 foreach (var (fixture, type) in fixtures)
@@ -70,7 +84,18 @@ Reject<QueryMeasure>("{\"field\":\"revenue\",\"aggregation\":\"sum\",\"alias\":n
 foreach (var hostile in new[] { "connectionString", "serverName", "databaseName", "password", "tenantId" })
     Reject<RegisterDataSourceRequest>($"{{\"alias\":\"sales\",\"secretReference\":\"env:DRP_SOURCE_SALES\",\"{hostile}\":\"x\"}}");
 Reject<RegisterDataSourceRequest>("{\"alias\":\"sales\"}");
-Reject<UpdateDataSourceRequest>("{}");
+// ADR-031: an edit never names a target, tenant or alias; access grants carry a user id and use|manage only.
+foreach (var hostile in new[] { "alias", "serverName", "databaseName", "connectionString", "tenantId" })
+    Reject<UpdateDataSourceRequest>($"{{\"displayName\":\"Sales\",\"{hostile}\":\"x\"}}");
+Reject<UpdateDataSourceRequest>("{\"enabled\":\"yes\"}");
+Reject<UpdateDataSourceAccessRequest>("{\"grants\":[{\"userId\":\"6f1d2c8e-3b4a-4c5d-9e6f-7a8b9c0d1e2f\",\"access\":\"use\",\"tenantId\":\"t\"}]}");
+Reject<UpdateDataSourceAccessRequest>("{}");
+// ADR-031: a group write names its own members and grants only; it carries no tenant and no effective access.
+foreach (var hostile in new[] { "tenantId", "appId", "effective", "groupId" })
+    Reject<AdminGroupWrite>($"{{\"name\":\"HR\",\"role\":\"viewer\",\"enabled\":true,\"memberIds\":[],\"datasets\":[],\"artifacts\":[],\"sources\":[],\"{hostile}\":\"x\"}}");
+Reject<AdminGroupWrite>("{\"name\":\"HR\",\"role\":\"viewer\",\"enabled\":true,\"datasets\":[],\"artifacts\":[],\"sources\":[]}");
+if (JsonSerializer.Serialize(new UpdateDataSourceRequest(Enabled: false), options) != "{\"enabled\":false}") throw new Exception("Omitted edit fields must stay omitted.");
+checks++;
 Reject<RegisterApprovedViewRequest>("{\"schemaName\":\"reporting\",\"objectName\":\"v_sales\",\"name\":\"Sales\",\"sql\":\"SELECT 1\"}");
 Reject<RegisterApprovedViewRequest>("{\"schemaName\":\"dbo\",\"objectName\":\"usp_x\",\"name\":\"X\",\"objectType\":\"procedure\",\"parameters\":[{\"name\":\"@a\",\"value\":\"1\",\"sqlType\":\"int\"}]}");
 var registration = JsonSerializer.Deserialize<RegisterDataSourceRequest>("{\"alias\":\"sales\",\"secretReference\":\"env:DRP_SOURCE_SALES\"}", options)!;
@@ -112,5 +137,19 @@ foreach (var hostile in new[] { "isAdmin", "author", "tenantId", "clientSecret" 
 Reject<AdminCreateApiClientRequest>("{\"name\":\"HR portal\",\"scopes\":[\"query\"],\"secret\":\"x\"}");
 var oauth = JsonSerializer.Serialize(new OAuthTokenResponse("e", "Bearer", 900, "query"), options);
 if (oauth != "{\"access_token\":\"e\",\"token_type\":\"Bearer\",\"expires_in\":900,\"scope\":\"query\"}") throw new Exception("OAuth token response must use RFC 6749 names: " + oauth);
+checks++;
+// ADR-028: embed token requests carry no tenant, app or token fields; omitted options stay omitted.
+foreach (var hostile in new[] { "tenantId", "appId", "scopes", "expiresAt" })
+    Reject<EmbedTokenRequest>($"{{\"artifactId\":\"a\",\"{hostile}\":\"x\"}}");
+Reject<EmbedTokenRequest>("{\"lockedFilters\":[]}");
+// ADR-029: public link requests carry no tenant or secret hash; session requests only the secret.
+// ADR-032: platform requests take no tenant context or secret beyond what they name.
+Reject<LoginNameRequest>("{\"loginName\":\"acme.admin\",\"tenantId\":\"acme\"}");
+Reject<PlatformUpdateAccountRequest>("{\"enabled\":true,\"isPlatformAdmin\":true}");
+Reject<PlatformCreateWorkspaceRequest>("{\"tenantId\":\"acme\",\"tenantName\":\"Acme\",\"appId\":\"studio\",\"firstAdmin\":{\"loginName\":\"a.b\",\"password\":\"x\"}}");
+Reject<PlatformCreateWorkspaceRequest>("{\"tenantId\":\"acme\",\"tenantName\":\"Acme\",\"appId\":\"studio\"}");
+Reject<AdminCreatePublicLinkRequest>("{\"artifactId\":\"a\",\"tenantId\":\"x\"}");
+Reject<PublicSessionRequest>("{\"secret\":\"x\",\"artifactId\":\"a\"}");
+if (JsonSerializer.Serialize(new EmbedTokenRequest("a"), options) != "{\"artifactId\":\"a\"}") throw new Exception("Embed token options must stay omitted.");
 checks++;
 Console.WriteLine($"PASS: {checks} C# contract serialization/strict deserialization checks.");

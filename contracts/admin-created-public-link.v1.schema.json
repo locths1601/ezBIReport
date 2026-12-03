@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-created-public-link.v1.schema.json",
+  "description": "ADR-029: the new link and its URL path. The path contains the secret and is returned only this once.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "link": {
+      "$ref": "admin-public-link.v1.schema.json"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^/p/drpl_[A-Za-z0-9_-]{43}$"
+    }
+  },
+  "required": [
+    "link",
+    "url"
+  ]
+}

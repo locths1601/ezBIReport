@@ -5,12 +5,11 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { ReportingClient } from '@drp/client';
 import { ReportingError } from '@drp/client';
 import type { Aggregation, Scalar, TimeGrain, ArtifactDefinition, ArtifactResponse, DashboardWidget, DashboardWidgetV2, DatasetDefinition, DatasetField, QueryFilter, QueryMeasure, QueryRequest, QueryResult, QuerySort, ReportColumnFormat, ReportGrouping, ReportPageV2, WidgetLayout, WidgetOptions } from '@drp/contracts';
-import { ArtifactLibrary } from './library';
+import { ArtifactLibrary, ArtifactViewerPanel } from './library';
 import { ErrorNotice, Loading, ResultVisual, describeActive, filtersFromActive, type ActiveFilter } from './shared';
 import { ParameterBar, parameterValuesFor, parametersOf, type ParameterValues } from './parameter-bar';
 import { AnalyticsPane, DRILL_BAR_HEIGHT, DrillControls, FilterListEditor, drillLevelsOf, drillSpec } from './visuals/analysis';
 import { ReportTable } from './report-table';
-import { ReportViewer } from './viewer';
 import { useReportingClient } from './context';
 import {
   ColumnsPanel, DesignProgress, FieldExplorer, FiltersPanel, InspectorTabs, PagePanel, PublishDialog, ReportToolsPalette,
@@ -24,6 +23,10 @@ import {
 import { BuildPane, EditorPane, FormatPane, PropertyTabs, VisualFocusDialog, VisualHeaderActions, VisualIcon, VisualMenu, VisualizationsPane } from './visuals/visual-designer';
 import { DashboardCanvas } from './visuals/dashboard-canvas';
 import { bodyHeightForRows, firstFreeSlot, insertWidget, moveWidgetTo, normalizeWidgets, removeFromLayout, resizeWidgetTo } from './visuals/layout';
+import { useVisualText, type VisualText } from './visuals/visual-text';
+import { useI18n, useT } from './i18n/core';
+import { studioMessages } from './i18n/messages/studio';
+import { commonMessages } from './i18n/messages/common';
 
 const MAX_WIDGETS = 20;
 
@@ -134,10 +137,27 @@ function queryOf(definition: ArtifactDefinition): QueryRequest | undefined {
   return definition.components[0]?.query;
 }
 
-export interface ReportStudioProps { client?: ReportingClient; onSaved?: (artifactId: string) => void }
+export interface ReportStudioProps {
+  client?: ReportingClient;
+  onSaved?: (artifactId: string) => void;
+  /** ADR-028: show the Embed action on published reports (Reporting Studio). Hosts leave it off. */
+  showEmbed?: boolean;
+  /** ADR-029: show "Publish to web" on published reports (workspace administrators in Reporting Studio). */
+  showPublishToWeb?: boolean;
+  /** Show the report library under the designer. Default true; Reporting Studio has its own Report library page. */
+  showLibrary?: boolean;
+  /** Open a saved report or dashboard for editing, or start a new report. A new `nonce` repeats the request. */
+  request?: StudioRequest;
+}
 
-export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps) {
+export type StudioRequest = { action: 'open'; id: string; nonce: number } | { action: 'new'; nonce: number };
+
+export function ReportStudio({ client: propClient, onSaved, showEmbed = false, showPublishToWeb = false, showLibrary = true, request }: ReportStudioProps) {
   const client = useReportingClient(propClient);
+  const t = useT(studioMessages);
+  const tc = useT(commonMessages);
+  const { formatTime } = useI18n();
+  const visualText = useVisualText();
   const [stateClient, setStateClient] = useState(client);
   const [datasets, setDatasets] = useState<DatasetDefinition[]>([]);
   const [datasetId, setDatasetId] = useState('');
@@ -157,6 +177,9 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
   const [zoom, setZoom] = useState<ZoomLevel>('fit');
   const [publishOpen, setPublishOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  // A request from outside (the Report library page) waits here while the open draft has unsaved changes.
+  const [pendingRequest, setPendingRequest] = useState<StudioRequest | null>(null);
+  const handledRequest = useRef(0);
   const [previewError, setPreviewError] = useState<unknown>(null);
   const [resultKey, setResultKey] = useState('');
   const [resultQuery, setResultQuery] = useState<QueryRequest | null>(null);
@@ -240,8 +263,10 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
   const [showOnboarding, setShowOnboarding] = useState(() => {
     try { return window.localStorage.getItem(ONBOARDING_KEY) !== 'dismissed'; } catch { return true; }
   });
+  const [manualGuide, setManualGuide] = useState(false);
   function dismissOnboarding() {
     setShowOnboarding(false);
+    setManualGuide(false);
     try { window.localStorage.setItem(ONBOARDING_KEY, 'dismissed'); } catch { /* storage unavailable */ }
   }
 
@@ -253,7 +278,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setDimensions(starter.dimensions);
       setMeasures(starter.measures);
       if (!name.trim()) setName(sample.name);
-      setNotice('Sample dataset loaded! Click "↻ Refresh preview" to view live data.');
+      setNotice(t('sampleLoaded'));
     }
   }
 
@@ -680,7 +705,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
 
   function addWidget(type: VisualType) {
     if (activeDashboardWidgets.length >= MAX_WIDGETS) {
-      setVisualMessage(`A dashboard can hold up to ${MAX_WIDGETS} visuals. Remove one before adding another.`);
+      setVisualMessage(t('msg.maxVisuals', { max: MAX_WIDGETS }));
       return;
     }
     edit(() => {
@@ -698,7 +723,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setDashboardWidgets(insertWidget(widgets, newWidget));
       setSelectedWidgetId(id);
       setDashboardTab('build');
-      setVisualMessage(`${visual.label} added. Adjust its fields in Build.`);
+      setVisualMessage(t('msg.visualAdded', { visual: visualText.label(type) }));
     });
   }
 
@@ -746,7 +771,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
 
   function addPage() {
     if (pages.length >= MAX_PAGES || totalWidgets() >= MAX_DASHBOARD_WIDGETS) {
-      setVisualMessage(`A dashboard can hold up to ${MAX_PAGES} pages and ${MAX_DASHBOARD_WIDGETS} visuals.`);
+      setVisualMessage(t('msg.maxPages', { pages: MAX_PAGES, visuals: MAX_DASHBOARD_WIDGETS }));
       return;
     }
     const id = `page-${Date.now().toString(36)}`;
@@ -755,7 +780,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setActivePageId(id);
       setSelectedWidgetId(null);
       setPreviewFilter(null);
-      setVisualMessage('Page added with a KPI card. Insert visuals from the ribbon.');
+      setVisualMessage(t('msg.pageAdded'));
     });
   }
 
@@ -764,7 +789,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     if (!source) return;
     const widgets = (source.id === activePage.id ? activeDashboardWidgets : source.widgets);
     if (pages.length >= MAX_PAGES || totalWidgets() + widgets.length > MAX_DASHBOARD_WIDGETS) {
-      setVisualMessage(`A dashboard can hold up to ${MAX_PAGES} pages and ${MAX_DASHBOARD_WIDGETS} visuals.`);
+      setVisualMessage(t('msg.maxPages', { pages: MAX_PAGES, visuals: MAX_DASHBOARD_WIDGETS }));
       return;
     }
     const suffix = Date.now().toString(36).slice(-5);
@@ -799,7 +824,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setPages(current => current.filter(page => page.id !== id));
       setActivePageId(neighbor.id);
       setSelectedWidgetId(null);
-      setVisualMessage('Page deleted. Undo (Ctrl+Z) brings it back.');
+      setVisualMessage(t('msg.pageDeleted'));
     });
   }
 
@@ -817,7 +842,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     if (!widget) return;
     const trimmed = value.trim();
     // Typing the derived title back, or clearing it, returns to the automatic title.
-    const nextTitle = trimmed && trimmed !== visualTitle({ ...widget, title: undefined }, dataset) ? trimmed : undefined;
+    const nextTitle = trimmed && trimmed !== visualTitle({ ...widget, title: undefined }, dataset, undefined, t.locale) ? trimmed : undefined;
     if (nextTitle === widget.title) return;
     updateWidget(id, w => {
       const { title: _previous, ...rest } = w;
@@ -841,7 +866,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     edit(() => {
       setDashboardWidgets(insertWidget(activeDashboardWidgets, copy));
       setSelectedWidgetId(copyId);
-      setVisualMessage(`${visualTitle(widget, dataset)} duplicated.`);
+      setVisualMessage(t('msg.duplicated', { title: visualTitle(widget, dataset, undefined, t.locale) }));
     });
   }
 
@@ -853,7 +878,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     }
     if (!outcome.replaced) return undefined;
     const replacedLabel = dataset?.fields.find(item => item.id === outcome.replaced)?.label ?? outcome.replaced;
-    return `${field.label} replaced ${replacedLabel}. A ${getVisual(widget.type).label} shows one ${field.role === 'dimension' ? 'category' : 'value'} here.`;
+    return t('msg.fieldReplaced', { field: field.label, replaced: replacedLabel, visual: visualText.label(widget.type), slot: t(field.role === 'dimension' ? 'msg.slotCategory' : 'msg.slotValue') });
   }
 
   function unbindWidgetField(widget: DashboardWidget, item: WellItem) {
@@ -869,10 +894,10 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     const bound = Object.values(wellsFor(widget)).flat().find(item => item && item.fieldId === field.id && item.kind === field.role);
     if (bound) {
       unbindWidgetField(widget, bound);
-      setVisualMessage(`${field.label} removed from ${visualTitle(widget, dataset)}.`);
+      setVisualMessage(t('msg.fieldRemoved', { field: field.label, title: visualTitle(widget, dataset, undefined, t.locale) }));
       return;
     }
-    setVisualMessage(bindWidgetField(widget, field) ?? `${field.label} added to the selected ${getVisual(widget.type).label}.`);
+    setVisualMessage(bindWidgetField(widget, field) ?? t('msg.fieldAdded', { field: field.label, visual: visualText.label(widget.type) }));
   }
 
   function removeWidget(id: string) {
@@ -882,7 +907,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       const next = removeFromLayout(activeDashboardWidgets, id);
       setDashboardWidgets(next);
       if (selectedWidgetId === id || !selectedWidgetId) setSelectedWidgetId(next[0]?.id ?? null);
-      if (removed) setVisualMessage(`${visualTitle(removed, dataset)} removed. Undo (Ctrl+Z) brings it back.`);
+      if (removed) setVisualMessage(t('msg.visualRemoved', { title: visualTitle(removed, dataset, undefined, t.locale) }));
     });
   }
 
@@ -983,7 +1008,9 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setDashboardWidgets(resizeWidgetTo(widgets, id, width, height));
     });
     const stashed = adapted.stash.dimensions.length + adapted.stash.measures.length;
-    setVisualMessage(stashed ? `Changed to ${next.label}. ${stashed} field${stashed === 1 ? ' is' : 's are'} set aside and come back if you switch to a visual that can show ${stashed === 1 ? 'it' : 'them'}.` : `Changed to ${next.label}.`);
+    setVisualMessage(stashed
+      ? t('msg.typeChangedStashed', { count: stashed, visual: visualText.label(type) })
+      : t('msg.typeChanged', { visual: visualText.label(type) }));
   }
 
   function retryWidget(id: string) {
@@ -1109,7 +1136,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
           if (!saved && kind === 'report') resetHistory(design);
           setSaved(response);
           setLibraryKey(key => key + 1);
-          setNotice(action === 'publish' ? 'Published.' : 'Draft saved.');
+          setNotice(action === 'publish' ? t('published') : t('draftSaved'));
           if (!saved) onSaved?.(response.id);
         }
       }
@@ -1212,19 +1239,19 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
           setWidgetErrors(errors);
           setWidgetResults(results);
           setResult(results[widgets[0]?.id ?? ''] ?? null);
-          setNotice('Dashboard draft loaded. Edit widgets, adjust layouts, and save revision.');
+          setNotice(t('dashboardLoaded'));
         }
         return;
       }
 
-      if (artifact.definition.kind !== 'report') throw new Error('Unknown artifact type.');
+      if (artifact.definition.kind !== 'report') throw new Error(t('open.unknownKind'));
       const storedQuery = queryOf(artifact.definition);
-      if (!storedQuery) throw new Error('The saved report has no table configuration.');
+      if (!storedQuery) throw new Error(t('open.noTable'));
       const selectedDataset = datasets.find(item => item.id === storedQuery.datasetId);
-      if (!selectedDataset) throw new Error('The dataset used by this draft is no longer available to your account.');
+      if (!selectedDataset) throw new Error(t('open.datasetGone'));
       const validFields = new Set(selectedDataset.fields.map(field => field.id));
       const invalidFields = [...storedQuery.dimensions, ...storedQuery.measures.map(measure => measure.field)].filter(field => !validFields.has(field));
-      if (invalidFields.length) throw new Error(`This draft references fields that are no longer available: ${[...new Set(invalidFields)].join(', ')}. Ask a data engineer to review the dataset schema.`);
+      if (invalidFields.length) throw new Error(t('open.fieldsGone', { fields: [...new Set(invalidFields)].join(', ') }));
       markBaseline();
       setSaved(artifact);
       setDatasetId(selectedDataset.id);
@@ -1247,7 +1274,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       setReportResult(null);
       setResultKey('');
       setPreviewError(null);
-      setNotice('Draft loaded. The preview refreshes as you edit; save to update this revision.');
+      setNotice(t('draftLoaded'));
       setError(null);
     } catch (reason) {
       if (!controller.signal.aborted && current === generation.current) setError(reason);
@@ -1305,6 +1332,23 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fullScreen, focusWidgetId]);
 
+  const followRequest = (next: StudioRequest) => {
+    setPendingRequest(null);
+    setViewId(null);
+    if (next.action === 'new') resetEditor();
+    else void openArtifact(next.id, 'report', false);
+  };
+  const followRequestRef = useRef(followRequest);
+  followRequestRef.current = followRequest;
+  const unsavedRef = useRef(unsavedEdits);
+  unsavedRef.current = unsavedEdits;
+  useEffect(() => {
+    if (!request || request.nonce === handledRequest.current || loading || stateClient !== client) return;
+    handledRequest.current = request.nonce;
+    if (unsavedRef.current) setPendingRequest(request);
+    else followRequestRef.current(request);
+  }, [request, loading, stateClient, client]);
+
   useEffect(() => {
     if (!unsavedEdits) return;
     function onBeforeUnload(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = ''; }
@@ -1314,8 +1358,8 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
 
   const fieldDrop = useFieldDrop(addFieldById, !!busy || !dataset);
 
-  if (stateClient !== client) return <div className="drp"><Loading label="Loading your workspace…" /></div>;
-  if (viewId) return <div className="drp"><ReportViewer client={client} artifactId={viewId} onBack={() => setViewId(null)} /></div>;
+  if (stateClient !== client) return <div className="drp"><Loading label={tc('loadingWorkspace')} /></div>;
+  if (viewId) return <ArtifactViewerPanel client={client} artifactId={viewId} onBack={() => setViewId(null)} showEmbed={showEmbed} showPublishToWeb={showPublishToWeb} />;
 
   const selectedWidget = activeDashboardWidgets.find(w => w.id === selectedWidgetId) ?? activeDashboardWidgets[0];
 
@@ -1333,73 +1377,77 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
   const previewFailed = previewError !== null;
   const previewReady = !!reportResult && !stale && !previewing && !previewFailed;
   const designSteps: DesignStep[] = [
-    { id: 'data', label: 'Choose data', done: !!dataset, hint: 'Pick a published dataset in the Data panel on the left.' },
-    { id: 'columns', label: 'Add columns', done: hasColumns, hint: 'Click a field on the left, or drag it onto the page, to add a column.' },
-    { id: 'preview', label: 'Check preview', done: previewReady, hint: previewFailed ? 'The preview failed. Read the message on the page, then fix the design or retry.' : 'The preview refreshes automatically a moment after each change.' },
-    { id: 'save', label: 'Save draft', done: !!saved && !dirty, hint: 'Save the draft (Ctrl+S) to keep your changes.' },
-    { id: 'publish', label: 'Publish', done: !!saved && !dirty && saved.status === 'published', hint: 'Publish to share a fixed version with viewers in Studio and your host app.' },
+    { id: 'data', label: t('step.data'), done: !!dataset, hint: t('step.data.hint') },
+    { id: 'columns', label: t('step.columns'), done: hasColumns, hint: t('step.columns.hint') },
+    { id: 'preview', label: t('step.preview'), done: previewReady, hint: previewFailed ? t('step.preview.failed') : t('step.preview.hint') },
+    { id: 'save', label: t('step.save'), done: !!saved && !dirty, hint: t('step.save.hint') },
+    { id: 'publish', label: t('step.publish'), done: !!saved && !dirty && saved.status === 'published', hint: t('step.publish.hint') },
   ];
   const readiness: ReadinessItem[] = [
-    { id: 'title', label: 'Title', detail: name.trim() ? `“${name.trim()}”` : 'Add a report title.', state: name.trim() ? 'ok' : 'blocked' },
-    { id: 'dataset', label: 'Dataset', detail: dataset ? `${dataset.name}, version ${dataset.version}. This version is pinned when you publish.` : 'Choose a dataset.', state: dataset ? 'ok' : 'blocked' },
-    { id: 'columns', label: 'Columns', detail: hasColumns ? `${dimensions.length} row field${dimensions.length === 1 ? '' : 's'}, ${measures.length} value${measures.length === 1 ? '' : 's'}.` : 'Add at least one column.', state: hasColumns ? 'ok' : 'blocked' },
+    { id: 'title', label: t('readiness.title'), detail: name.trim() ? t('readiness.title.detail', { name: name.trim() }) : t('readiness.title.missing'), state: name.trim() ? 'ok' : 'blocked' },
+    { id: 'dataset', label: t('readiness.dataset'), detail: dataset ? t('readiness.dataset.detail', { name: dataset.name, version: dataset.version }) : t('readiness.dataset.missing'), state: dataset ? 'ok' : 'blocked' },
     {
-      id: 'filters', label: 'Filters',
-      detail: incompleteFilters > 0 ? `${incompleteFilters} incomplete filter${incompleteFilters === 1 ? ' is' : 's are'} not part of the saved report.` : appliedFilters.length ? appliedFilters.map(filter => describeFilter(filter, dataset)).join('; ') : 'No filters. Every row the viewer may see is included.',
+      id: 'columns', label: t('readiness.columns'),
+      detail: hasColumns ? t('readiness.columns.detail', { fields: t('readiness.rowFields', { count: dimensions.length }), values: t('readiness.values', { count: measures.length }) }) : t('readiness.columns.missing'),
+      state: hasColumns ? 'ok' : 'blocked',
+    },
+    {
+      id: 'filters', label: t('readiness.filters'),
+      detail: incompleteFilters > 0 ? t('readiness.filters.incomplete', { count: incompleteFilters }) : appliedFilters.length ? appliedFilters.map(filter => describeFilter(filter, dataset)).join('; ') : t('readiness.filters.none'),
       state: incompleteFilters > 0 ? 'warning' : 'ok',
     },
-    { id: 'saved', label: 'Saved', detail: saved && !dirty ? `Revision ${saved.revision} is saved.` : 'Save your latest changes first.', state: saved && !dirty ? 'ok' : 'blocked' },
+    { id: 'saved', label: t('readiness.saved'), detail: saved && !dirty ? t('readiness.saved.detail', { revision: saved.revision }) : t('readiness.saved.missing'), state: saved && !dirty ? 'ok' : 'blocked' },
     {
-      id: 'preview', label: 'Preview',
-      detail: previewFailed ? 'The preview failed. Viewers would see the same error.' : !previewReady ? 'The preview has not finished for the current design.' : reportResult!.hasMore ? `More rows match than the ${query.limit}-row limit. Subtotals and grand totals are hidden.` : `${reportResult!.rows.length} row${reportResult!.rows.length === 1 ? '' : 's'} in the preview.`,
+      id: 'preview', label: t('readiness.preview'),
+      detail: previewFailed ? t('readiness.preview.failed') : !previewReady ? t('readiness.preview.pending') : reportResult!.hasMore ? t('readiness.preview.hasMore', { limit: query.limit }) : t('readiness.preview.rows', { count: reportResult!.rows.length }),
       state: previewFailed ? 'blocked' : !previewReady || reportResult!.hasMore ? 'warning' : 'ok',
     },
   ];
   const filterableCount = dataset?.fields.filter(field => field.filterable).length ?? 0;
   const reportTools: ReportTool[] = [
-    { id: 'table', icon: '▤', name: 'Table', description: 'Choose and order the printed columns.', onSelect: () => setInspectorTab('columns') },
-    { id: 'title', icon: 'T', name: 'Title', description: 'Rename the heading printed on page 1.', onSelect: () => titleRef.current?.focus() },
-    { id: 'filter', icon: '⏷', name: 'Filter', description: 'Keep only the rows you need.', disabledReason: busy ? undefined : filterableCount ? undefined : 'This dataset has no filterable fields.', onSelect: addFilter },
-    { id: 'group', icon: '⮑', name: 'Group rows', description: 'Organize rows by Region or another row field.', disabledReason: dimensions.length ? undefined : 'Add a row field first.', onSelect: () => setInspectorTab('groups') },
-    { id: 'subtotal', icon: 'Σ', name: 'Subtotals', description: 'Totals per group and for the whole report.', disabledReason: !groupField ? 'Group rows first.' : !canGroupTotals ? 'Averages need an approved count to total.' : undefined, onSelect: () => setInspectorTab('groups') },
-    { id: 'page', icon: '📄', name: 'Page setup', description: 'Orientation, margins, header and footer.', onSelect: () => setInspectorTab('page') },
+    { id: 'table', icon: '▤', name: t('tool.table'), description: t('tool.table.description'), onSelect: () => setInspectorTab('columns') },
+    { id: 'title', icon: 'T', name: t('tool.title'), description: t('tool.title.description'), onSelect: () => titleRef.current?.focus() },
+    { id: 'filter', icon: '⏷', name: t('tool.filter'), description: t('tool.filter.description'), disabledReason: busy ? undefined : filterableCount ? undefined : t('tool.filter.disabled'), onSelect: addFilter },
+    { id: 'group', icon: '⮑', name: t('tool.group'), description: t('tool.group.description'), disabledReason: dimensions.length ? undefined : t('tool.group.disabled'), onSelect: () => setInspectorTab('groups') },
+    { id: 'subtotal', icon: 'Σ', name: t('tool.subtotal'), description: t('tool.subtotal.description'), disabledReason: !groupField ? t('tool.subtotal.needGroup') : !canGroupTotals ? t('tool.subtotal.needCount') : undefined, onSelect: () => setInspectorTab('groups') },
+    { id: 'page', icon: '📄', name: t('tool.page'), description: t('tool.page.description'), onSelect: () => setInspectorTab('page') },
   ];
   const sortSummary = query.sort.map(entry => `${reportColumns.find(column => column.id === entry.field)?.label ?? entry.field} ${entry.direction === 'asc' ? '↑' : '↓'}`).join(', ');
-  const previewStatus = previewing ? 'Updating preview…' : previewFailed ? 'Preview failed' : stale ? 'Changes pending' : reportResult ? `Live preview · ${reportResult.rows.length}${reportResult.hasMore ? '+' : ''} row${reportResult.rows.length === 1 ? '' : 's'}` : hasColumns ? 'Preparing preview' : 'No columns yet';
+  const previewStatus = previewing ? t('status.updating') : previewFailed ? t('status.failed') : stale ? t('status.pending') : reportResult ? t('status.live', { count: reportResult.rows.length, rows: `${reportResult.rows.length}${reportResult.hasMore ? '+' : ''}` }) : hasColumns ? t('status.preparing') : t('status.noColumns');
   const previewTone = previewing || stale ? 'pending' : previewFailed ? 'error' : reportResult ? 'ok' : 'idle';
   const previewGrouping = grouping && resultQuery?.dimensions.includes(grouping.field) ? grouping : undefined;
 
-  const reportBody = busy === 'open' ? <Loading label="Opening saved draft…" />
-    : !dataset ? <div className="drp-empty"><h3>Choose a dataset</h3><p>Pick a published dataset to start your report.</p></div>
+  const reportBody = busy === 'open' ? <Loading label={t('openingDraft')} />
+    : !dataset ? <div className="drp-empty"><h3>{t('chooseDataset')}</h3><p>{t('chooseDatasetHint')}</p></div>
       : !hasColumns ? <div className="drp-empty drp-drop-empty">
         <span className="drp-empty-illustration" aria-hidden="true">⇣</span>
-        <h3>Add your first column</h3>
-        <p>Click a field in the Data panel, or drag it here. Row fields describe each row; values are summed, averaged or counted.</p>
+        <h3>{t('firstColumn')}</h3>
+        <p>{t('firstColumnHint')}</p>
       </div>
         : previewFailed ? <ErrorNotice error={previewError} retry={() => void runReportPreview(latestQuery.current, queryKey)} />
-          : !reportResult ? <Loading label="Preparing your preview…" />
+          : !reportResult ? <Loading label={t('preparingPreview')} />
             : reportResult.rows.length === 0 ? <div className="drp-empty">
-              <h3>{appliedFilters.length ? 'No rows match these filters' : 'This dataset returned no rows'}</h3>
-              <p>{appliedFilters.length ? 'Loosen or remove a filter to see data.' : 'Ask a data engineer whether data has been loaded for this dataset.'}</p>
-              {appliedFilters.length > 0 && <button type="button" className="drp-button drp-button-small" onClick={() => setInspectorTab('filters')}>Review filters</button>}
+              <h3>{appliedFilters.length ? t('noRowsFiltered') : t('noRows')}</h3>
+              <p>{appliedFilters.length ? t('noRowsFilteredHint') : t('noRowsHint')}</p>
+              {appliedFilters.length > 0 && <button type="button" className="drp-button drp-button-small" onClick={() => setInspectorTab('filters')}>{t('reviewFilters')}</button>}
             </div>
               : <div className={`drp-preview-content${stale || previewing ? ' is-updating' : ''}`}>
                 <ReportTable result={reportResult} dataset={dataset} measures={resultQuery?.measures ?? query.measures} formats={formats} grouping={previewGrouping} />
               </div>;
 
-  const reportCanvas = <main className="drp-canvas-area drp-col-canvas drp-report-canvas" aria-label="Design Canvas">
+  const reportCanvas = <main className="drp-canvas-area drp-col-canvas drp-report-canvas" aria-label={t('designCanvas')}>
     <div className="drp-canvas-toolbar-card">
       <div className="drp-canvas-status-info">
-        <span className="drp-canvas-mode-pill">▤ A4 page</span>
-        <div className="drp-segmented drp-segmented-compact" role="group" aria-label="Page orientation">
+        <span className="drp-canvas-mode-pill">{t('a4Page')}</span>
+        <div className="drp-segmented drp-segmented-compact" role="group" aria-label={t('orientation')}>
           {(['portrait', 'landscape'] as const).map(orientation => <button key={orientation} type="button" aria-pressed={page.orientation === orientation} className={page.orientation === orientation ? 'active' : ''} disabled={!!busy} onClick={() => updatePage({ orientation })}>
-            {orientation === 'portrait' ? 'Portrait' : 'Landscape'}
+            {orientation === 'portrait' ? t('portrait') : t('landscape')}
           </button>)}
         </div>
         <label className="drp-zoom-control">
-          <span>Zoom</span>
-          <OptionSelect aria-label="Zoom" className="drp-input drp-input-compact" value={String(zoom)} onChange={event => setZoom(event.target.value === 'fit' ? 'fit' : Number(event.target.value) as ZoomLevel)}>
-            <option value="fit">Fit width</option>
+          <span>{t('zoom')}</span>
+          <OptionSelect aria-label={t('zoom')} className="drp-input drp-input-compact" value={String(zoom)} onChange={event => setZoom(event.target.value === 'fit' ? 'fit' : Number(event.target.value) as ZoomLevel)}>
+            <option value="fit">{t('zoomFit')}</option>
             <option value="75">75%</option>
             <option value="100">100%</option>
             <option value="125">125%</option>
@@ -1409,34 +1457,34 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       <div className="drp-canvas-quick-buttons">
         <span className={`drp-preview-status drp-preview-${previewTone}`} role="status" aria-live="polite">{previewStatus}</span>
         <button type="button" className="drp-button drp-button-small drp-button-primary" disabled={!!busy || !canPreview} onClick={() => void run('preview')}>
-          {previewing ? 'Refreshing…' : '↻ Refresh preview'}
+          {previewing ? t('refreshing') : t('refreshPreview')}
         </button>
       </div>
     </div>
 
-    {dataset && <div className="drp-canvas-context" aria-label="Data shown in this report">
+    {dataset && <div className="drp-canvas-context" aria-label={t('dataShown')}>
       <span className="drp-context-item"><strong>{dataset.name}</strong> · v{dataset.version}</span>
       {appliedFilters.length
-        ? appliedFilters.map((filter, index) => <button key={index} type="button" className="drp-filter-chip" title="Edit filters" onClick={() => setInspectorTab('filters')}>{describeFilter(filter, dataset)}</button>)
-        : <span className="drp-context-item drp-muted">No filters</span>}
-      {incompleteFilters > 0 && <button type="button" className="drp-filter-chip drp-filter-chip-warning" onClick={() => setInspectorTab('filters')}>{incompleteFilters} incomplete filter{incompleteFilters === 1 ? '' : 's'} not applied</button>}
-      {sortSummary && <span className="drp-context-item">Sorted by {sortSummary}</span>}
-      <span className="drp-context-item">Up to {query.limit} rows</span>
-      {previewedAt && previewReady && <span className="drp-context-item drp-muted">Updated {previewedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>}
+        ? appliedFilters.map((filter, index) => <button key={index} type="button" className="drp-filter-chip" title={t('editFilters')} onClick={() => setInspectorTab('filters')}>{describeFilter(filter, dataset)}</button>)
+        : <span className="drp-context-item drp-muted">{t('noFilters')}</span>}
+      {incompleteFilters > 0 && <button type="button" className="drp-filter-chip drp-filter-chip-warning" onClick={() => setInspectorTab('filters')}>{t('incompleteFilters', { count: incompleteFilters })}</button>}
+      {sortSummary && <span className="drp-context-item">{t('sortedBy', { summary: sortSummary })}</span>}
+      <span className="drp-context-item">{t('upToRows', { limit: query.limit })}</span>
+      {previewedAt && previewReady && <span className="drp-context-item drp-muted">{t('updatedAt', { time: formatTime(previewedAt, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) })}</span>}
     </div>}
 
     {error !== null && <ErrorNotice error={error} />}
     {error instanceof ReportingError && error.code === 'revision_conflict' && saved && (
       <div className="drp-notice drp-notice-error">
-        <p>This draft changed elsewhere. Reload its latest revision before continuing.</p>
-        <button className="drp-button drp-button-small" onClick={() => void openArtifact(saved.id, kind, false)}>Reload latest revision</button>
+        <p>{t('revisionConflict')}</p>
+        <button className="drp-button drp-button-small" onClick={() => void openArtifact(saved.id, kind, false)}>{t('reloadRevision')}</button>
       </div>
     )}
     {notice && (
       <div className="drp-notice drp-notice-success" role="status">
         <span>{notice}</span>
         {saved?.publishedVersion !== null && saved && (
-          <button className="drp-button drp-button-small" onClick={() => setViewId(saved.id)}>View published →</button>
+          <button className="drp-button drp-button-small" onClick={() => setViewId(saved.id)}>{t('viewPublished')}</button>
         )}
       </div>
     )}
@@ -1446,7 +1494,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       <div
         className={`drp-paper drp-paper-${page.orientation}${zoom === 'fit' ? ' drp-paper-fit' : ''}${fieldDrop.over ? ' drp-paper-drop' : ''}`}
         role="region"
-        aria-label="Report page"
+        aria-label={t('reportPage')}
         style={{
           '--drp-margin-top': `${page.marginsMm.topMm}mm`,
           '--drp-margin-right': `${page.marginsMm.rightMm}mm`,
@@ -1457,31 +1505,31 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
         {...fieldDrop.handlers}
       >
         <div className="drp-paper-band drp-paper-header">
-          <input ref={headerRef} className="drp-band-input" aria-label="Page header" placeholder="Click to add a page header" maxLength={200} value={page.header} disabled={!!busy} onChange={event => updatePage({ header: event.target.value })} />
+          <input ref={headerRef} className="drp-band-input" aria-label={t('pageHeader')} placeholder={t('pageHeaderPlaceholder')} maxLength={200} value={page.header} disabled={!!busy} onChange={event => updatePage({ header: event.target.value })} />
         </div>
-        <h1 className="drp-paper-title">{name.trim() || 'Untitled report'}</h1>
+        <h1 className="drp-paper-title">{name.trim() || t('untitledReport')}</h1>
         <div className="drp-paper-body" aria-busy={previewing}>{reportBody}</div>
         <div className="drp-paper-band drp-paper-footer">
-          <input ref={footerRef} className="drp-band-input" aria-label="Page footer" placeholder="Click to add a page footer" maxLength={200} value={page.footer} disabled={!!busy} onChange={event => updatePage({ footer: event.target.value })} />
-          {page.showPageNumber && <span className="drp-page-number">Page 1</span>}
+          <input ref={footerRef} className="drp-band-input" aria-label={t('pageFooter')} placeholder={t('pageFooterPlaceholder')} maxLength={200} value={page.footer} disabled={!!busy} onChange={event => updatePage({ footer: event.target.value })} />
+          {page.showPageNumber && <span className="drp-page-number">{t('pageNumber')}</span>}
         </div>
-        {fieldDrop.over && <div className="drp-paper-drop-overlay" aria-hidden="true">Drop to add a column</div>}
+        {fieldDrop.over && <div className="drp-paper-drop-overlay" aria-hidden="true">{t('dropToAdd')}</div>}
       </div>
     </div>
   </main>;
 
   const groupsPanel = <fieldset className="drp-settings-group">
-    <legend>Grouping and totals</legend>
-    {!dimensions.length && <p className="drp-settings-help">Add a row field, such as Region, to group rows.</p>}
+    <legend>{t('groups.legend')}</legend>
+    {!dimensions.length && <p className="drp-settings-help">{t('groups.needField')}</p>}
     <label className="drp-inline-label">
-      Group rows by
-      <OptionSelect aria-label="Group rows by" className="drp-input" value={groupField} disabled={!!busy || !canGroupTotals || !dimensions.length} onChange={event => edit(() => setGroupField(event.target.value))}>
-        <option value="">No grouping</option>
+      {t('groups.groupBy')}
+      <OptionSelect aria-label={t('groups.groupBy')} className="drp-input" value={groupField} disabled={!!busy || !canGroupTotals || !dimensions.length} onChange={event => edit(() => setGroupField(event.target.value))}>
+        <option value="">{t('groups.noGrouping')}</option>
         {dimensions.map(id => <option value={id} key={id}>{dataset?.fields.find(field => field.id === id)?.label ?? id}</option>)}
       </OptionSelect>
     </label>
     {!canGroupTotals && (
-      <p className="drp-settings-help">Grouping totals need the count aggregation to be approved for every average measure. Remove an average or ask a data engineer to enable count.</p>
+      <p className="drp-settings-help">{t('groups.needCount')}</p>
     )}
     {groupField && canGroupTotals && (
       <div className="drp-check-row">
@@ -1490,18 +1538,18 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             setShowSubtotals(event.target.checked);
             if (!event.target.checked && !showGrandTotal) setGroupField('');
           })} />
-          Show subtotals
+          {t('groups.showSubtotals')}
         </label>
         <label className="drp-check-label">
           <input type="checkbox" checked={showGrandTotal} disabled={!!busy} onChange={event => edit(() => {
             setShowGrandTotal(event.target.checked);
             if (!event.target.checked && !showSubtotals) setGroupField('');
           })} />
-          Show grand total
+          {t('groups.showGrandTotal')}
         </label>
       </div>
     )}
-    {grouping && <p className="drp-settings-help">Each subtotal uses the same summary as its value column. Totals are hidden when the preview reaches the row limit.</p>}
+    {grouping && <p className="drp-settings-help">{t('groups.note')}</p>}
   </fieldset>;
 
   const reportInspector = <div className="drp-inspector-content">
@@ -1546,37 +1594,45 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
     />
   </div>;
 
-  const datasetPicker = loading ? <Loading label="Loading datasets…" /> : catalogError !== null
+  const datasetPicker = loading ? <Loading label={t('loadingDatasets')} /> : catalogError !== null
     ? <ErrorNotice error={catalogError} retry={() => setRetry(value => value + 1)} />
     : !datasets.length
       ? <div className="drp-empty">
-          <h3>No datasets available</h3>
-          <p>Your team has not published any datasets yet. Work with a data engineer to approve views.</p>
-          <button className="drp-button drp-button-small" onClick={() => setRetry(value => value + 1)}>Refresh datasets</button>
+          <h3>{t('noDatasets')}</h3>
+          <p>{t('noDatasetsHint')}</p>
+          <button className="drp-button drp-button-small" onClick={() => setRetry(value => value + 1)}>{t('refreshDatasets')}</button>
         </div>
       : <>
-        <label className="drp-field-label" htmlFor="drp-dataset-select">Published dataset</label>
-        <OptionSelect aria-label="Published dataset" id="drp-dataset-select" className="drp-input" value={datasetId} disabled={!!busy || !!saved} onChange={event => selectDataset(event.target.value)}>
+        <label className="drp-field-label" htmlFor="drp-dataset-select">{t('publishedDataset')}</label>
+        <OptionSelect aria-label={t('publishedDataset')} id="drp-dataset-select" className="drp-input" value={datasetId} disabled={!!busy || !!saved} onChange={event => selectDataset(event.target.value)}>
           {datasets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </OptionSelect>
         {dataset && <div className="drp-dataset-meta">
-          <span className="drp-badge drp-badge-success">Published v{dataset.version}</span>
+          <span className="drp-badge drp-badge-success">{t('publishedVersion', { version: dataset.version })}</span>
           <p>{dataset.description}</p>
           <small>{dataset.grain}</small>
         </div>}
       </>;
 
   const togglePane = (pane: 'filters' | 'visualizations' | 'data') => setCollapsedPanes(current => ({ ...current, [pane]: !current[pane] }));
-  const selectedTitle = selectedWidget ? visualTitle(selectedWidget, dataset, widgetResults[selectedWidget.id]) : '';
+  const selectedTitle = selectedWidget ? visualTitle(selectedWidget, dataset, widgetResults[selectedWidget.id], t.locale) : '';
+
+  /** `missingRoles` names field wells, and sometimes a combination of them; both read in the active language. */
+  function missingRoleLabel(type: VisualType, role: { id: WellRole | 'rule'; label: string }): string {
+    if (role.label === studioMessages.en['missing.tableFields']) return t('missing.tableFields');
+    if (role.label === studioMessages.en['missing.series']) return t('missing.series');
+    const defined = getVisual(type).roles.find(item => item.id === role.id);
+    return defined && defined.label === role.label ? visualText.roleLabel(type, role.id as WellRole) : role.label;
+  }
 
   function renderDashboardWidget(widget: DashboardWidget, handles: { moveHandle: ReactNode; resizeHandle: ReactNode; dragging: boolean }) {
     const isSelected = selectedWidget?.id === widget.id;
     const res = widgetResults[widget.id];
-    const visual = getVisual(widget.type);
+    const visual = visualText.visual(widget.type);
     const levels = drillLevelsOf(widget);
     const path = drillPaths[widget.id] ?? [];
     const shown = path.length ? { ...widget, ...drillSpec(widget, path) } : widget;
-    const title = visualTitle(widget, dataset, res);
+    const title = visualTitle(widget, dataset, res, t.locale);
     const missing = missingRoles(widget);
     const widgetError = widgetErrors[widget.id];
     const refreshing = refreshingWidgets.includes(widget.id);
@@ -1601,7 +1657,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             <span className="drp-widget-title-row">
             {editingTitleId === widget.id ? <input
               className="drp-input drp-input-compact drp-widget-title-input"
-              aria-label={`Title of ${title}`}
+              aria-label={t('widget.titleOf', { title })}
               defaultValue={widget.title ?? title}
               maxLength={200}
               autoFocus
@@ -1616,7 +1672,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
               type="button"
               className={`drp-widget-select${widget.options?.showTitle === false ? ' drp-widget-title-hidden' : ''}`}
               aria-pressed={isSelected}
-              title="Double-click or press F2 to rename"
+              title={t('widget.renameTip')}
               onClick={event => { event.stopPropagation(); setSelectedWidgetId(widget.id); }}
               onDoubleClick={event => { event.stopPropagation(); if (!busy) setEditingTitleId(widget.id); }}
               onKeyDown={event => { if (event.key === 'F2' && !busy) { event.preventDefault(); setEditingTitleId(widget.id); } }}
@@ -1625,13 +1681,13 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             {isSelected && editingTitleId !== widget.id && <button
               type="button"
               className="drp-icon-button drp-icon-button-small drp-widget-rename"
-              aria-label={`Rename ${title}`}
-              title="Rename (F2)"
+              aria-label={t('widget.rename', { title })}
+              title={t('widget.renameShortcut')}
               disabled={!!busy}
               onClick={event => { event.stopPropagation(); setEditingTitleId(widget.id); }}
             >✎</button>}
             </span>
-            <span className="drp-widget-badge">{visual.label} · {widget.layout.w}/12 cols</span>
+            <span className="drp-widget-badge">{t('widget.badge', { visual: visual.label, cols: widget.layout.w })}</span>
           </span>
         </div>
         <div className="drp-widget-actions">
@@ -1643,19 +1699,22 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             onFocus={() => setFocusWidgetId(widget.id)}
           />}
           <VisualMenu title={title} items={[
-            { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', disabled: !!busy || activeDashboardWidgets.length >= MAX_WIDGETS, onSelect: () => duplicateWidget(widget.id) },
-            ...(res && !missing.length && widget.type !== 'table' ? [{ id: 'table', label: tableView ? 'Show as chart' : 'Show as table', onSelect: () => setTableViews(current => ({ ...current, [widget.id]: !current[widget.id] })) }] : []),
-            ...(res && !missing.length ? [{ id: 'focus', label: 'Focus mode', onSelect: () => setFocusWidgetId(widget.id) }] : []),
-            { id: 'format', label: 'Format visual', onSelect: () => { setSelectedWidgetId(widget.id); setDashboardTab('format'); setCollapsedPanes(current => ({ ...current, visualizations: false })); } },
-            { id: 'remove', label: 'Remove', shortcut: 'Del', danger: true, disabled: !!busy || activeDashboardWidgets.length <= 1, onSelect: () => removeWidget(widget.id) },
+            { id: 'duplicate', label: t('menu.duplicate'), shortcut: 'Ctrl+D', disabled: !!busy || activeDashboardWidgets.length >= MAX_WIDGETS, onSelect: () => duplicateWidget(widget.id) },
+            ...(res && !missing.length && widget.type !== 'table' ? [{ id: 'table', label: tableView ? t('menu.showAsChart') : t('menu.showAsTable'), onSelect: () => setTableViews(current => ({ ...current, [widget.id]: !current[widget.id] })) }] : []),
+            ...(res && !missing.length ? [{ id: 'focus', label: t('menu.focus'), onSelect: () => setFocusWidgetId(widget.id) }] : []),
+            { id: 'format', label: t('menu.format'), onSelect: () => { setSelectedWidgetId(widget.id); setDashboardTab('format'); setCollapsedPanes(current => ({ ...current, visualizations: false })); } },
+            { id: 'remove', label: t('menu.remove'), shortcut: 'Del', danger: true, disabled: !!busy || activeDashboardWidgets.length <= 1, onSelect: () => removeWidget(widget.id) },
           ]} />
         </div>
       </div>
       {missing.length ? (
         <div className="drp-visual-setup">
           <VisualIcon type={widget.type} />
-          <p>Add a field to <strong>{missing.map(role => role.label).join(' and ')}</strong> to draw this {visual.label.toLowerCase()}.</p>
-          <button type="button" className="drp-button drp-button-small" onClick={event => { event.stopPropagation(); setSelectedWidgetId(widget.id); setDashboardTab('build'); setCollapsedPanes(current => ({ ...current, visualizations: false })); }}>Choose fields</button>
+          <p>{t.rich('widget.setup', { strong: chunk => <strong>{chunk}</strong> }, {
+            roles: missing.map(role => missingRoleLabel(widget.type, role)).join(t('widget.roleJoin')),
+            visual: visual.label.toLowerCase(),
+          })}</p>
+          <button type="button" className="drp-button drp-button-small" onClick={event => { event.stopPropagation(); setSelectedWidgetId(widget.id); setDashboardTab('build'); setCollapsedPanes(current => ({ ...current, visualizations: false })); }}>{t('widget.chooseFields')}</button>
         </div>
       ) : widgetError !== undefined && !res ? (
         <div className="drp-visual-error">
@@ -1682,20 +1741,20 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             onSelectValues={handlePreviewSlicer}
             view={tableView ? 'table' : 'visual'}
             height={bodyHeightForRows(widget.layout.h) - (levels.length >= 2 ? DRILL_BAR_HEIGHT : 0)}
-            columnLabels={columnLabelsFor(shown.query, dataset, widget)}
+            columnLabels={columnLabelsFor(shown.query, dataset, widget, t.locale)}
             title={widget.options?.showTitle === false ? undefined : title}
             activeFilter={previewFilter}
             onSelectDimension={(field, value, grain) => handleVisualSelect(widget, field, value, grain)}
           />
         </div>
       </>) : (
-        <Loading label="Loading visual…" />
+        <Loading label={t('widget.loading')} />
       )}
       {handles.resizeHandle}
     </section>;
   }
 
-  const dateSlicer = primaryDateField && <div className="drp-date-slicer-bar" role="region" aria-label="Date Range Slicer">
+  const dateSlicer = primaryDateField && <div className="drp-date-slicer-bar" role="region" aria-label={t('slicer.region')}>
     <div className="drp-date-slicer-label">
       <span className="drp-slicer-icon" aria-hidden="true">📅</span>
       <span>{dataset?.fields.find(f => f.id === slicerField)?.label ?? slicerField}</span>
@@ -1709,14 +1768,14 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
           className={`drp-slicer-btn ${dateSlicerPreset === preset ? 'active' : ''}`}
           onClick={() => applyDatePreset(preset)}
         >
-          {preset === 'all' ? 'All Time' : preset === '7d' ? 'Last 7 Days' : preset === '30d' ? 'Last 30 Days' : preset === 'month' ? 'This Month' : preset === 'year' ? 'This Year' : 'Custom'}
+          {t(`slicer.${preset}`)}
         </button>
       ))}
     </div>
     {dateSlicerPreset === 'custom' && (
       <div className="drp-date-slicer-inputs">
         <DateField
-          aria-label="Start date"
+          aria-label={t('slicer.start')}
           size="sm"
           value={slicerStartDate}
           max={slicerEndDate || undefined}
@@ -1725,9 +1784,9 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             triggerDateFilter(slicerField, value, slicerEndDate, 'custom');
           }}
         />
-        <span>to</span>
+        <span>{t('slicer.to')}</span>
         <DateField
-          aria-label="End date"
+          aria-label={t('slicer.end')}
           size="sm"
           value={slicerEndDate}
           min={slicerStartDate || undefined}
@@ -1741,12 +1800,12 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
   </div>;
 
   const dashboardEditor = <div className="drp-bi-editor">
-    <div className="drp-bi-ribbon" role="group" aria-label="Dashboard editor toolbar">
+    <div className="drp-bi-ribbon" role="group" aria-label={t('ribbon')}>
       <VisualizationsPane compact disabled={!!busy || !dataset} onAdd={addWidget} />
       <span className="drp-bi-ribbon-divider" aria-hidden="true" />
-      <div className="drp-history-buttons" role="group" aria-label="Edit history">
-        <IconButton label="Undo" tooltip="Undo (Ctrl+Z)" disabled={!!busy || !dashboardHistory.canUndo} onClick={dashboardHistory.undo}>↶</IconButton>
-        <IconButton label="Redo" tooltip="Redo (Ctrl+Y)" disabled={!!busy || !dashboardHistory.canRedo} onClick={dashboardHistory.redo}>↷</IconButton>
+      <div className="drp-history-buttons" role="group" aria-label={t('editHistory')}>
+        <IconButton label={t('undo')} tooltip={t('undoTip')} disabled={!!busy || !dashboardHistory.canUndo} onClick={dashboardHistory.undo}>↶</IconButton>
+        <IconButton label={t('redo')} tooltip={t('redoTip')} disabled={!!busy || !dashboardHistory.canRedo} onClick={dashboardHistory.redo}>↷</IconButton>
       </div>
       <button
         type="button"
@@ -1754,29 +1813,32 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
         disabled={!!busy || !canPreview}
         onClick={() => void run('preview')}
       >
-        {busy === 'preview' ? 'Refreshing…' : '↻ Refresh preview'}
+        {busy === 'preview' ? t('refreshing') : t('refreshPreview')}
       </button>
       <p className="drp-bi-message" role="status" title={visualMessage || undefined}>{visualMessage}</p>
-      <span className="drp-muted drp-bi-count">{activeDashboardWidgets.length} of {MAX_WIDGETS} visuals on {activePage.name}</span>
+      <span className="drp-muted drp-bi-count">{t('visualCount', { count: activeDashboardWidgets.length, max: MAX_WIDGETS, page: activePage.name })}</span>
       <button
         ref={fullScreenButtonRef}
         type="button"
         className="drp-button drp-button-small"
         aria-pressed={fullScreen}
-        title={fullScreen ? 'Exit full screen (Esc)' : 'Use the whole window for the editor'}
+        title={fullScreen ? t('exitFullScreenTip') : t('fullScreenTip')}
         onClick={() => setFullScreen(value => !value)}
       >
-        {fullScreen ? '⤡ Exit full screen' : '⤢ Full screen'}
+        {fullScreen ? t('exitFullScreen') : t('fullScreen')}
       </button>
     </div>
 
     <div className="drp-bi-body">
-      <main className="drp-bi-canvas-area" aria-label="Dashboard canvas">
+      <main className="drp-bi-canvas-area" aria-label={t('dashboardCanvas')}>
         <ParameterBar parameters={barParameters} applied={runtimeValues} disabled={!!busy} busy={refreshingWidgets.length > 0} onApply={setRuntimeValues} />
         {previewFilter && (
           <div className="drp-filter-banner" role="status">
             <span className="drp-filter-banner-text">
-              Filtered by <strong>{dataset?.fields.find(field => field.id === previewFilter.field)?.label ?? previewFilter.field}: {describeActive(previewFilter)}</strong>
+              {t.rich('filteredBy', { strong: chunk => <strong>{chunk}</strong> }, {
+                field: dataset?.fields.find(field => field.id === previewFilter.field)?.label ?? previewFilter.field,
+                value: describeActive(previewFilter),
+              })}
             </span>
             <button
               className="drp-button drp-button-small drp-filter-clear-btn"
@@ -1785,27 +1847,27 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
                 setWidgetResults(baseWidgetResults.current);
               }}
             >
-              Clear filter ✕
+              {t('clearFilter')}
             </button>
           </div>
         )}
         <div className="drp-bi-page">
-          {busy === 'open' ? <Loading label="Opening saved draft…" />
-            : busy === 'preview' ? <Loading label="Preparing your preview…" />
+          {busy === 'open' ? <Loading label={t('openingDraft')} />
+            : busy === 'preview' ? <Loading label={t('preparingPreview')} />
               : error !== null ? <ErrorNotice error={error} />
                 : <DashboardCanvas
                   widgets={activeDashboardWidgets}
                   disabled={!!busy}
-                  titleOf={widget => visualTitle(widget, dataset, widgetResults[widget.id])}
+                  titleOf={widget => visualTitle(widget, dataset, widgetResults[widget.id], t.locale)}
                   onCommit={commitDashboardLayout}
                   renderWidget={renderDashboardWidget}
                 />}
         </div>
-        <div className="drp-bi-pages" role="tablist" aria-label="Dashboard pages">
+        <div className="drp-bi-pages" role="tablist" aria-label={t('dashboardPages')}>
           {pages.map((page, index) => <div key={page.id} className={`drp-bi-page-tab${page.id === activePage.id ? ' active' : ''}`}>
             {renamingPageId === page.id ? <input
               className="drp-input drp-input-compact"
-              aria-label={`Name of ${page.name}`}
+              aria-label={t('pageNameOf', { name: page.name })}
               defaultValue={page.name}
               maxLength={100}
               autoFocus
@@ -1818,58 +1880,58 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
               type="button"
               role="tab"
               aria-selected={page.id === activePage.id}
-              title="Double-click to rename"
+              title={t('pageRenameTip')}
               onClick={() => switchPage(page.id)}
               onDoubleClick={() => setRenamingPageId(page.id)}
             >{page.name}</button>}
             {page.id === activePage.id && renamingPageId !== page.id && <VisualMenu title={page.name} items={[
-              { id: 'rename', label: 'Rename', onSelect: () => setRenamingPageId(page.id) },
-              { id: 'duplicate', label: 'Duplicate page', disabled: !!busy || pages.length >= MAX_PAGES, onSelect: () => duplicatePage(page.id) },
-              { id: 'left', label: 'Move left', disabled: !!busy || index === 0, onSelect: () => movePage(page.id, -1) },
-              { id: 'right', label: 'Move right', disabled: !!busy || index === pages.length - 1, onSelect: () => movePage(page.id, 1) },
-              { id: 'delete', label: 'Delete page', danger: true, disabled: !!busy || pages.length <= 1, onSelect: () => deletePage(page.id) },
+              { id: 'rename', label: t('page.rename'), onSelect: () => setRenamingPageId(page.id) },
+              { id: 'duplicate', label: t('page.duplicate'), disabled: !!busy || pages.length >= MAX_PAGES, onSelect: () => duplicatePage(page.id) },
+              { id: 'left', label: t('page.moveLeft'), disabled: !!busy || index === 0, onSelect: () => movePage(page.id, -1) },
+              { id: 'right', label: t('page.moveRight'), disabled: !!busy || index === pages.length - 1, onSelect: () => movePage(page.id, 1) },
+              { id: 'delete', label: t('page.delete'), danger: true, disabled: !!busy || pages.length <= 1, onSelect: () => deletePage(page.id) },
             ]} />}
           </div>)}
-          <button type="button" className="drp-icon-button drp-bi-add-page" aria-label="Add page" title="Add page" disabled={!!busy || !dataset || pages.length >= MAX_PAGES} onClick={addPage}>+</button>
+          <button type="button" className="drp-icon-button drp-bi-add-page" aria-label={t('addPage')} title={t('addPage')} disabled={!!busy || !dataset || pages.length >= MAX_PAGES} onClick={addPage}>+</button>
         </div>
         <div className="drp-bi-status">
-          <span>{dataset?.name ?? 'Select a dataset'}</span>
+          <span>{dataset?.name ?? t('selectDataset')}</span>
           <span className="drp-publish-readiness" role="status">
-            {!dataset ? 'Select an authorized dataset to begin.' : dirty ? 'Save draft to publish the current configuration.' : saved?.publishedVersion === null ? 'Draft is ready to publish.' : 'Published version is up to date.'}
+            {!dataset ? t('ready.noDataset') : dirty ? t('ready.dirty') : saved?.publishedVersion === null ? t('ready.toPublish') : t('upToDate')}
           </span>
         </div>
         {error instanceof ReportingError && error.code === 'revision_conflict' && saved && (
           <div className="drp-notice drp-notice-error">
-            <p>This draft changed elsewhere. Reload its latest revision before continuing.</p>
-            <button className="drp-button drp-button-small" onClick={() => void openArtifact(saved.id, kind, false)}>Reload latest revision</button>
+            <p>{t('revisionConflict')}</p>
+            <button className="drp-button drp-button-small" onClick={() => void openArtifact(saved.id, kind, false)}>{t('reloadRevision')}</button>
           </div>
         )}
         {notice && (
           <div className="drp-notice drp-notice-success" role="status">
             <span>{notice}</span>
             {saved?.publishedVersion !== null && saved && (
-              <button className="drp-button drp-button-small" onClick={() => setViewId(saved.id)}>View published →</button>
+              <button className="drp-button drp-button-small" onClick={() => setViewId(saved.id)}>{t('viewPublished')}</button>
             )}
           </div>
         )}
       </main>
 
       <div className="drp-bi-panes">
-        <EditorPane title="Filters" className="drp-bi-pane-filters" collapsed={collapsedPanes.filters} onToggle={() => togglePane('filters')}>
+        <EditorPane title={t('pane.filters')} className="drp-bi-pane-filters" collapsed={collapsedPanes.filters} onToggle={() => togglePane('filters')}>
           <div className="drp-bi-filter-group">
-            <h3>Filters on this visual</h3>
+            <h3>{t('pane.filtersVisual')}</h3>
             {selectedWidget ? <FilterListEditor
-              label={`Filters on ${selectedTitle}`}
+              label={t('pane.filtersOn', { name: selectedTitle })}
               dataset={dataset}
               filters={selectedWidget.query.filters}
               disabled={!!busy}
               onChange={filters => updateWidget(selectedWidget.id, w => ({ ...w, query: { ...w.query, filters } }))}
-            /> : <p className="drp-muted">Select a visual.</p>}
+            /> : <p className="drp-muted">{t('pane.selectVisual')}</p>}
           </div>
           <div className="drp-bi-filter-group">
-            <h3>Filters on this page</h3>
+            <h3>{t('pane.filtersPage')}</h3>
             <FilterListEditor
-              label={`Filters on ${activePage.name}`}
+              label={t('pane.filtersOn', { name: activePage.name })}
               dataset={dataset}
               filters={activePage.filters ?? []}
               disabled={!!busy}
@@ -1878,28 +1940,28 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             {dateSlicer}
           </div>
           <div className="drp-bi-filter-group">
-            <h3>Filters on all pages</h3>
-            <FilterListEditor label="Filters on all pages" dataset={dataset} filters={reportFilters} disabled={!!busy} onChange={filters => edit(() => setReportFilters(filters))} />
+            <h3>{t('pane.filtersAllPages')}</h3>
+            <FilterListEditor label={t('pane.filtersAllPages')} dataset={dataset} filters={reportFilters} disabled={!!busy} onChange={filters => edit(() => setReportFilters(filters))} />
           </div>
-          <p className="drp-muted drp-format-note">Click a bar, slice or point to filter the other visuals.</p>
+          <p className="drp-muted drp-format-note">{t('pane.crossFilterHint')}</p>
         </EditorPane>
 
-        <EditorPane title="Visualizations" className="drp-bi-pane-visualizations" collapsed={collapsedPanes.visualizations} onToggle={() => togglePane('visualizations')}>
+        <EditorPane title={t('pane.visualizations')} className="drp-bi-pane-visualizations" collapsed={collapsedPanes.visualizations} onToggle={() => togglePane('visualizations')}>
           {selectedWidget ? <div className="drp-inspector-content">
             <div className="drp-visual-inspector-heading">
               <span className="drp-widget-type-icon"><VisualIcon type={selectedWidget.type} /></span>
               <div>
                 <strong>{selectedTitle}</strong>
-                <small>{getVisual(selectedWidget.type).label} · {activeDashboardWidgets.indexOf(selectedWidget) + 1} of {activeDashboardWidgets.length}</small>
+                <small>{t('pane.visualIndex', { visual: visualText.label(selectedWidget.type), index: activeDashboardWidgets.indexOf(selectedWidget) + 1, total: activeDashboardWidgets.length })}</small>
               </div>
             </div>
             {dataset ? (
               <PropertyTabs
-                label="Visual properties"
+                label={t('pane.visualProperties')}
                 tabs={[
-                  { id: 'build', label: 'Build', badge: missingRoles(selectedWidget).length ? '!' : undefined },
-                  { id: 'format', label: 'Format' },
-                  { id: 'analytics', label: 'Analytics' },
+                  { id: 'build', label: t('tab.build'), badge: missingRoles(selectedWidget).length ? '!' : undefined },
+                  { id: 'format', label: t('tab.format') },
+                  { id: 'analytics', label: t('tab.analytics') },
                 ]}
                 active={dashboardTab}
                 onChange={setDashboardTab}
@@ -1944,12 +2006,12 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
                 }}
               />
             ) : (
-              <p className="drp-muted">Select a dataset to choose fields for this visual.</p>
+              <p className="drp-muted">{t('pane.needDataset')}</p>
             )}
-          </div> : <div className="drp-empty drp-empty-compact"><p>Click any visual on the canvas to configure it.</p></div>}
+          </div> : <div className="drp-empty drp-empty-compact"><p>{t('pane.clickVisual')}</p></div>}
         </EditorPane>
 
-        <EditorPane title="Data" className="drp-bi-pane-data" collapsed={collapsedPanes.data} onToggle={() => togglePane('data')}>
+        <EditorPane title={t('pane.data')} className="drp-bi-pane-data" collapsed={collapsedPanes.data} onToggle={() => togglePane('data')}>
           {datasetPicker}
           {dataset && selectedWidget && <FieldExplorer
             dataset={dataset}
@@ -1967,10 +2029,17 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
   </div>;
 
   return <section ref={rootRef} className={`drp drp-studio drp-studio-${kind}${fullScreen && kind === 'dashboard' ? ' drp-studio-fullscreen' : ''}`}>
+    {pendingRequest && <div className="drp-notice drp-notice-warning drp-studio-pending" role="alert">
+      <p>{t.rich(pendingRequest.action === 'new' ? 'pending.new' : 'pending.open', { strong: chunk => <strong>{chunk}</strong> }, { name: name.trim() || t('pending.thisDraft') })}</p>
+      <div className="drp-studio-pending-actions">
+        <button type="button" className="drp-button drp-button-small" onClick={() => setPendingRequest(null)}>{t('pending.keep')}</button>
+        <button type="button" className="drp-button drp-button-small drp-button-danger" onClick={() => followRequest(pendingRequest)}>{pendingRequest.action === 'new' ? t('pending.discardNew') : t('pending.discardOpen')}</button>
+      </div>
+    </div>}
     {/* Studio Master Topbar */}
     <header className="drp-studio-topbar">
       <div className="drp-studio-topbar-left">
-        <div className="drp-kind-toggle" aria-label="Artifact type">
+        <div className="drp-kind-toggle" aria-label={t('kindToggle')}>
           <button
             type="button"
             className={kind === 'report' ? 'active' : ''}
@@ -1978,7 +2047,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             disabled={!!busy || !!saved}
             onClick={() => edit(() => setKind('report'))}
           >
-            <span className="drp-kind-glyph">▤</span> Report
+            <span className="drp-kind-glyph">▤</span> {t('kindReport')}
           </button>
           <button
             type="button"
@@ -1994,19 +2063,19 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
               }
             })}
           >
-            <span className="drp-kind-glyph">▥</span> Dashboard
+            <span className="drp-kind-glyph">▥</span> {t('kindDashboard')}
           </button>
         </div>
 
         <div className="drp-studio-title-block">
           <label htmlFor="drp-report-name" className="drp-sr-only">
-            {kind === 'report' ? 'REPORT TITLE' : 'DASHBOARD TITLE'}
+            {kind === 'report' ? t('titleLabelReport') : t('titleLabelDashboard')}
           </label>
           <input
             ref={titleRef}
             id="drp-report-name"
-            title="Rename"
-            placeholder={kind === 'report' ? 'Untitled report' : 'Untitled dashboard'}
+            title={t('renameTitle')}
+            placeholder={kind === 'report' ? t('untitledReport') : t('untitledDashboard')}
             className="drp-title-input"
             maxLength={160}
             value={name}
@@ -2019,30 +2088,31 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       <div className="drp-studio-topbar-right">
         <div className="drp-studio-badges">
           {kind === 'dashboard' && (result ? (
-            <span className="drp-badge drp-badge-success">● Preview active ({result.rows.length} rows)</span>
+            <span className="drp-badge drp-badge-success">{t('previewActive', { rows: result.rows.length })}</span>
           ) : (
-            <span className="drp-badge">○ Ready</span>
+            <span className="drp-badge">{t('ready')}</span>
           ))}
           {kind === 'report' && (
-            <div className="drp-history-buttons" role="group" aria-label="Edit history">
-              <button type="button" className="drp-icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!!busy || !history.canUndo} onClick={history.undo}>↶</button>
-              <button type="button" className="drp-icon-button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!!busy || !history.canRedo} onClick={history.redo}>↷</button>
+            <div className="drp-history-buttons" role="group" aria-label={t('editHistory')}>
+              <button type="button" className="drp-icon-button" aria-label={t('undo')} title={t('undoTip')} disabled={!!busy || !history.canUndo} onClick={history.undo}>↶</button>
+              <button type="button" className="drp-icon-button" aria-label={t('redo')} title={t('redoTip')} disabled={!!busy || !history.canRedo} onClick={history.redo}>↷</button>
             </div>
           )}
           <span className={`drp-save-state${saved && dirty ? ' unsaved' : ''}`}>
-            {saved ? <><span>Revision {saved.revision}</span>{dirty && <span> · Unsaved changes</span>}</> : 'Not saved yet'}
+            {saved ? <><span>{t('revision', { revision: saved.revision })}</span>{dirty && <span>{t('unsavedChanges')}</span>}</> : t('notSavedYet')}
           </span>
-          {kind === 'dashboard' && !showOnboarding && !fullScreen && (
+          {kind === 'dashboard' && !((showOnboarding && !saved) || manualGuide) && !fullScreen && (
             <button
               type="button"
               className="drp-button-ghost drp-button-small"
               onClick={() => {
                 setShowOnboarding(true);
+                setManualGuide(true);
                 try { window.localStorage.removeItem(ONBOARDING_KEY); } catch { /* storage unavailable */ }
               }}
-              title="Show workflow quick-start guide"
+              title={t('guideTip')}
             >
-              ✦ Guide
+              {t('guide')}
             </button>
           )}
         </div>
@@ -2054,7 +2124,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
             disabled={!!busy}
             onClick={resetEditor}
           >
-            New report
+            {t('newReport')}
           </button>
         )}
 
@@ -2062,10 +2132,10 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
           type="button"
           className="drp-button drp-button-small"
           disabled={!canSave}
-          title="Save draft (Ctrl+S)"
+          title={t('saveDraftTip')}
           onClick={() => void run('save')}
         >
-          {busy === 'save' ? 'Saving…' : 'Save draft'}
+          {busy === 'save' ? t('saving') : t('saveDraft')}
         </button>
 
         <button
@@ -2075,40 +2145,40 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
           disabled={!!busy || !saved || dirty}
           onClick={() => { if (kind === 'report') setPublishOpen(true); else void run('publish'); }}
         >
-          {busy === 'publish' ? 'Publishing…' : 'Publish report'}
+          {busy === 'publish' ? t('publishing') : t('publishReport')}
           <span aria-hidden="true">↗</span>
         </button>
       </div>
     </header>
 
     {/* Product Onboarding Quick-Start Guide (PRD Section 3.6) */}
-    {kind === 'report' && <DesignProgress steps={designSteps} completeMessage="Published version is up to date." />}
+    {kind === 'report' && <DesignProgress steps={designSteps} completeMessage={t('upToDate')} />}
 
-    {kind === 'dashboard' && showOnboarding && !fullScreen && (
-      <div className="drp-onboarding-banner drp-onboarding-compact" role="region" aria-label="Product Onboarding Guide">
+    {kind === 'dashboard' && ((showOnboarding && !saved) || manualGuide) && !fullScreen && (
+      <div className="drp-onboarding-banner drp-onboarding-compact" role="region" aria-label={t('onboarding.region')}>
         <span className="drp-onboarding-icon" aria-hidden="true">✦</span>
-        <strong>Quick start</strong>
+        <strong>{t('onboarding.title')}</strong>
         <ol className="drp-onboarding-inline">
-          <li title="Curated SQL views and Excel snapshots"><span className="drp-step-badge">1</span>Data source</li>
-          <li title="Logical fields without SQL"><span className="drp-step-badge">2</span>Dataset</li>
-          <li title="Tables, charts and subtotals"><span className="drp-step-badge">3</span>Report or dashboard</li>
-          <li title="Versioned artifact in your apps"><span className="drp-step-badge">4</span>Publish and embed</li>
+          <li title={t('onboarding.step1.tip')}><span className="drp-step-badge">1</span>{t('onboarding.step1')}</li>
+          <li title={t('onboarding.step2.tip')}><span className="drp-step-badge">2</span>{t('onboarding.step2')}</li>
+          <li title={t('onboarding.step3.tip')}><span className="drp-step-badge">3</span>{t('onboarding.step3')}</li>
+          <li title={t('onboarding.step4.tip')}><span className="drp-step-badge">4</span>{t('onboarding.step4')}</li>
         </ol>
         <button
           type="button"
           className="drp-button drp-button-small drp-button-primary"
           disabled={!datasets.length || !!busy}
           onClick={handleQuickStartSample}
-          title="Loads sample fields and prepares a preview"
+          title={t('onboarding.sampleTip')}
         >
-          ⚡ Try with sample data
+          {t('onboarding.sample')}
         </button>
         <button
           type="button"
           className="drp-icon-button drp-icon-button-small"
           onClick={() => dismissOnboarding()}
-          aria-label="Dismiss quick-start guide"
-          title="Dismiss"
+          aria-label={t('onboarding.dismiss')}
+          title={t('onboarding.dismissTip')}
         >
           ✕
         </button>
@@ -2117,11 +2187,11 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
 
     {kind === 'dashboard' ? dashboardEditor : <div className="drp-workspace-grid drp-workspace-3col">
       {/* ─── COLUMN 1: LEFT SIDEBAR (Field Explorer & Report Tools) ─── */}
-      <aside className="drp-builder-panel drp-col-left" aria-label="Field Explorer and Toolbox">
+      <aside className="drp-builder-panel drp-col-left" aria-label={t('panel.explorer')}>
         <div className="drp-panel-section">
           <div className="drp-panel-label">
             <span className="drp-step">01</span>
-            <h2>Dataset Explorer</h2>
+            <h2>{t('panel.datasetExplorer')}</h2>
           </div>
           {datasetPicker}
           {dataset && <FieldExplorer dataset={dataset} dimensions={dimensions} measures={measures} search={fieldSearch} disabled={!!busy} onSearch={setFieldSearch} onToggle={toggleField} />}
@@ -2129,7 +2199,7 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
         <div className="drp-panel-section drp-toolbox-section">
           <div className="drp-panel-label">
             <span className="drp-step">02</span>
-            <h2>Report Tools</h2>
+            <h2>{t('panel.reportTools')}</h2>
           </div>
           <ReportToolsPalette tools={reportTools} />
         </div>
@@ -2138,23 +2208,23 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       {reportCanvas}
 
       {/* ─── COLUMN 3: RIGHT SIDEBAR (Property Inspector) ─── */}
-      <aside className="drp-builder-panel drp-col-right" aria-label="Property Inspector">
+      <aside className="drp-builder-panel drp-col-right" aria-label={t('panel.inspector')}>
         <div className="drp-panel-label">
           <span className="drp-step">03</span>
-          <h2>Properties</h2>
+          <h2>{t('panel.properties')}</h2>
         </div>
         {reportInspector}
       </aside>
     </div>}
 
     {/* Saved Library Section */}
-    {!(fullScreen && kind === 'dashboard') && <section className="drp-library-section">
+    {showLibrary && !(fullScreen && kind === 'dashboard') && <section className="drp-library-section">
       <div className="drp-section-heading drp-section-heading-small">
         <div>
-          <span className="drp-eyebrow">PICK UP WHERE YOU LEFT OFF</span>
-          <h2>Report library</h2>
+          <span className="drp-eyebrow">{t('library.eyebrow')}</span>
+          <h2>{t('library.title')}</h2>
         </div>
-        <span className="drp-muted">Available in Studio and your host app</span>
+        <span className="drp-muted">{t('library.hint')}</span>
       </div>
       <ArtifactLibrary
         allowEditDraft
@@ -2168,8 +2238,8 @@ export function ReportStudio({ client: propClient, onSaved }: ReportStudioProps)
       const widget = activeDashboardWidgets.find(item => item.id === focusWidgetId);
       const res = widget ? widgetResults[widget.id] : undefined;
       if (!widget || !res) return null;
-      return <VisualFocusDialog title={visualTitle(widget, dataset, res)} onClose={() => setFocusWidgetId(null)}>
-        <ResultVisual result={res} type={widget.type} options={widget.options} query={widget.query} encoding={widget.encoding} onSelectValues={handlePreviewSlicer} columnLabels={columnLabelsFor(widget.query, dataset, widget)} title={visualTitle(widget, dataset, res)} view={tableViews[widget.id] ? 'table' : 'visual'} height={480} activeFilter={previewFilter} onSelectDimension={handlePreviewSelectDimension} />
+      return <VisualFocusDialog title={visualTitle(widget, dataset, res, t.locale)} onClose={() => setFocusWidgetId(null)}>
+        <ResultVisual result={res} type={widget.type} options={widget.options} query={widget.query} encoding={widget.encoding} onSelectValues={handlePreviewSlicer} columnLabels={columnLabelsFor(widget.query, dataset, widget, t.locale)} title={visualTitle(widget, dataset, res, t.locale)} view={tableViews[widget.id] ? 'table' : 'visual'} height={480} activeFilter={previewFilter} onSelectDimension={handlePreviewSelectDimension} />
       </VisualFocusDialog>;
     })()}
 

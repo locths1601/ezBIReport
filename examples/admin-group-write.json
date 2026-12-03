@@ -1,0 +1,1 @@
+{"name":"HR analysts","description":"Phòng nhân sự","role":"reportCreator","enabled":true,"memberIds":["6f1d2c8e-3b4a-4c5d-9e6f-7a8b9c0d1e2f"],"datasets":[{"datasetId":"hr.turnover","canRead":true,"canQuery":true}],"artifacts":[],"sources":[{"alias":"ezhr-prd","access":"use"}]}

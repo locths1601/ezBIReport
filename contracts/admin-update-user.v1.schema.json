@@ -114,6 +114,16 @@
           "canExport"
         ]
       }
+    },
+    "role": {
+      "description": "ADR-031: when given, sets isAdmin, canCreateReports and author from the preset (author.manageSources is kept for dataEngineer).",
+      "type": "string",
+      "enum": [
+        "viewer",
+        "reportCreator",
+        "dataEngineer",
+        "admin"
+      ]
     }
   },
   "required": [

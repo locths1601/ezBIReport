@@ -1,0 +1,38 @@
+import { defineMessages } from '../core';
+
+/** Studio's Embed instructions (`embed-panel.tsx`). Glossary: `src/i18n/GLOSSARY.md`. */
+export const embedPanelMessages = defineMessages('embedPanel', {
+  copyNamed: 'Copy {label}',
+  copy: 'Copy',
+  copied: 'Copied',
+  heading: 'Embed this report on another website',
+  checking: 'Checking embed settings…',
+  offTitle: 'Embedding is turned off on this server',
+  offHint: 'An administrator lists the websites allowed to show ezBIReport reports in the server setting <code>Embed:AllowedFrameAncestors</code>. Until then, embed links do not open.',
+  intro: 'Viewers do not need a ezBIReport account. The other website\'s server asks ezBIReport for a short-lived embed token, and the page shows this report in an iframe. The token opens only this report, at its current published version.',
+  allowedSites: '<strong>Websites allowed to show it:</strong> {origins}',
+  step1: 'An administrator creates an API client under <strong>API clients</strong> with the <strong>Embed reports</strong>, <strong>Read reports</strong>, <strong>Run reports</strong> and <strong>Read datasets</strong> scopes (and <strong>Export files</strong> for export), and grants it run and export rights on this report and read and query rights on its datasets.',
+  step2: 'The other website\'s server runs the two calls below. Locked filters (for example the viewer\'s department) are added by ezBIReport to every query and export, and the viewer cannot remove them.',
+  step3: 'The page puts the token after <code>#</code> in the iframe address. It is never sent to a server in the URL and disappears from the address bar once read.',
+  serverCalls: 'Server calls',
+  iframe: 'Iframe',
+  privateTitle: 'Keep the link private',
+  privateHint: 'Anyone who copies the iframe address can open this view until the token expires ({hours} hours by default, at most {maxHours}). Export is on unless the token asks for <code>"allowExport": false</code>. Show the iframe only on an HTTPS page: on an <code>http://</code> page the token, and its export right, can be read on the network.',
+}, {
+  copyNamed: 'Sao chép {label}',
+  copy: 'Sao chép',
+  copied: 'Đã sao chép',
+  heading: 'Nhúng báo cáo này vào website khác',
+  checking: 'Đang kiểm tra cài đặt nhúng…',
+  offTitle: 'Tính năng nhúng đang tắt trên máy chủ này',
+  offHint: 'Quản trị viên liệt kê các website được phép hiển thị báo cáo ezBIReport trong cài đặt máy chủ <code>Embed:AllowedFrameAncestors</code>. Trước khi đó, liên kết nhúng không mở được.',
+  intro: 'Người xem không cần tài khoản DRP. Máy chủ của website kia xin ezBIReport một token nhúng ngắn hạn, và trang hiển thị báo cáo này trong iframe. Token chỉ mở được báo cáo này, ở phiên bản đã xuất bản hiện tại.',
+  allowedSites: '<strong>Các website được phép hiển thị:</strong> {origins}',
+  step1: 'Quản trị viên tạo một API client trong <strong>API client</strong> với các quyền <strong>Nhúng báo cáo</strong>, <strong>Đọc báo cáo</strong>, <strong>Chạy báo cáo</strong> và <strong>Đọc dataset</strong> (thêm <strong>Xuất file</strong> nếu cần xuất), rồi cấp cho nó quyền chạy và xuất báo cáo này, cùng quyền đọc và truy vấn các dataset của báo cáo.',
+  step2: 'Máy chủ của website kia gọi hai lệnh bên dưới. Bộ lọc khóa (ví dụ phòng ban của người xem) được ezBIReport thêm vào mọi truy vấn và lần xuất file, và người xem không gỡ được.',
+  step3: 'Trang đặt token sau dấu <code>#</code> trong địa chỉ iframe. Token không bao giờ được gửi tới máy chủ qua URL và biến mất khỏi thanh địa chỉ ngay khi được đọc.',
+  serverCalls: 'Lệnh gọi máy chủ',
+  iframe: 'Iframe',
+  privateTitle: 'Giữ kín liên kết',
+  privateHint: 'Ai sao chép được địa chỉ iframe đều mở được view này cho tới khi token hết hạn (mặc định {hours} giờ, tối đa {maxHours}). Xuất file được bật trừ khi token yêu cầu <code>"allowExport": false</code>. Chỉ hiển thị iframe trên trang HTTPS: trên trang <code>http://</code>, token và quyền xuất file của nó có thể bị đọc trên mạng.',
+});

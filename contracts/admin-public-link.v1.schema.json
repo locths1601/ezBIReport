@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-public-link.v1.schema.json",
+  "description": "ADR-029: a public link of the current workspace. Never contains the URL secret, which is shown once at creation.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^pl_[0-9a-f]{32}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "artifactId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "allowExport": {
+      "type": "boolean"
+    },
+    "lockedFilterCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "expired",
+        "revoked"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "artifactId",
+    "allowExport",
+    "lockedFilterCount",
+    "createdAt",
+    "expiresAt",
+    "revokedAt",
+    "state"
+  ]
+}

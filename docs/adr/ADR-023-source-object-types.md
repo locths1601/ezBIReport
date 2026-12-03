@@ -75,6 +75,7 @@
   - The shape is part of the schema hash, together with the procedure definition, so editing the procedure still stops published datasets with `409` until re-validation.
 - **Types:**
   - `datetime`, `datetime2` and `smalldatetime` result columns are captured as `date` (the capture table keeps the calendar date only).
+  - `bit` result columns (described or captured) are stored as `tinyint` 0/1 with logical type `integer` (owner request, 2026-12-03): `INSERT … EXEC` converts them implicitly and `SUM`/`AVG` work on `tinyint`. Views and tables still reject `bit`, because their queries read the column directly and SQL Server cannot aggregate `bit`.
   - Other types follow the existing allowlist. A column of any other type rejects the approval with a message naming the column.
 - **Consequences:**
   - Approval now executes the procedure once, so the rollback caveats above apply at approval time too.

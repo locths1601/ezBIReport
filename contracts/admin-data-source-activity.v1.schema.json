@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-data-source-activity.v1.schema.json",
+  "description": "ADR-031: the audit trail of one data source, newest first. Never contains secret values.",
+  "type": "array",
+  "maxItems": 100,
+  "items": {
+    "type": "object",
+    "properties": {
+      "occurredAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "action": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z]+(\\.[a-z]+)+$"
+      },
+      "actor": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 200
+      },
+      "detail": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "occurredAt",
+      "action",
+      "actor",
+      "detail"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -15,7 +15,7 @@ public static class ApiClientCredentials
     public const string SubjectPrefix = "client:";
 
     /// <summary>What each scope allows. Scopes narrow what grants allow; they never widen it.</summary>
-    public static readonly IReadOnlyList<string> Scopes = ["datasets:read", "query", "artifacts:read", "artifacts:execute", "export"];
+    public static readonly IReadOnlyList<string> Scopes = ["datasets:read", "query", "artifacts:read", "artifacts:execute", "export", "embed:issue"];
 
     public static string FormatId(Guid id) => IdPrefix + id.ToString("N");
     public static string Subject(Guid id) => SubjectPrefix + id.ToString("N");
@@ -24,6 +24,11 @@ public static class ApiClientCredentials
         value is not null && value.Length == IdPrefix.Length + 32 && value.StartsWith(IdPrefix, StringComparison.Ordinal) && Guid.TryParseExact(value.AsSpan(IdPrefix.Length), "N", out var id) ? id : null;
 
     public static bool IsClientSubject(string? subject) => subject is not null && subject.StartsWith(SubjectPrefix, StringComparison.Ordinal);
+
+    /// <summary>The client ID inside a token subject (<c>client:</c> + 32 hex digits), or null.</summary>
+    public static Guid? ParseSubject(string? subject) =>
+        subject is not null && subject.Length == SubjectPrefix.Length + 32 && subject.StartsWith(SubjectPrefix, StringComparison.Ordinal)
+        && Guid.TryParseExact(subject.AsSpan(SubjectPrefix.Length), "N", out var id) ? id : null;
 
     public static string CreateSecret() => SecretPrefix + TokenIssuer.Base64Url(RandomNumberGenerator.GetBytes(32));
 
@@ -64,6 +69,8 @@ public static class ApiClientCredentials
             ["artifacts", _, "published"] when get => "artifacts:read",
             ["artifacts", _, "query"] when post => "artifacts:execute",
             ["artifacts", _, "export"] when post => "export",
+            // ADR-028: minting embed tokens is server-to-server only.
+            ["embed", "tokens"] when post => "embed:issue",
             _ => null,
         };
     }

@@ -32,6 +32,54 @@ public static partial class DataSourceRules
         if (!IsReaderReference(request.SecretReference)) throw Invalid("Choose a reader secret reference assigned to this workspace.");
         if (request.ImportSecretReference is not null && !IsImportReference(request.ImportSecretReference))
             throw Invalid("The Excel import reference must be an import secret reference assigned to this workspace.");
+        Details(request.DisplayName, request.Description);
+    }
+
+    public const int MaxDisplayName = 100;
+    public const int MaxDescription = 500;
+    public const int MaxAccessGrants = 500;
+
+    [GeneratedRegex("\\A[a-z]+(\\.[a-z]+)+\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AuditActionPattern();
+    public static bool IsAuditAction(string? action) => action is { Length: <= 64 } && AuditActionPattern().IsMatch(action);
+
+    /// <summary>ADR-031: a display name is one trimmed line; the empty string clears it.</summary>
+    public static bool IsDisplayName(string value) => value.Length <= MaxDisplayName && value == value.Trim() && !value.Any(char.IsControl);
+    /// <summary>A description may span lines; other control characters are refused.</summary>
+    public static bool IsDescription(string value) => value.Length <= MaxDescription && !value.Any(c => char.IsControl(c) && c is not '\n' and not '\r' and not '\t');
+    public static string? NormalizedDisplayName(string? value) => string.IsNullOrEmpty(value) ? null : value;
+    public static string? NormalizedDescription(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static void Details(string? displayName, string? description)
+    {
+        if (displayName is not null && !IsDisplayName(displayName)) throw Invalid($"The display name is up to {MaxDisplayName} characters on one line, without leading or trailing spaces.");
+        if (description is not null && !IsDescription(description)) throw Invalid($"The description is up to {MaxDescription} characters.");
+    }
+
+    /// <summary>ADR-031: an edit changes at least one field and never names an alias, server or database.</summary>
+    public static void Update(UpdateDataSourceRequest? request)
+    {
+        if (request is null || request is { Enabled: null, DisplayName: null, Description: null, SecretReference: null, ImportSecretReference: null })
+            throw Invalid("Change at least one property of the data source.");
+        Details(request.DisplayName, request.Description);
+        if (request.SecretReference is not null && !IsReaderReference(request.SecretReference)) throw Invalid("Choose a reader secret reference assigned to this workspace.");
+        if (request.ImportSecretReference is not null && !IsImportReference(request.ImportSecretReference))
+            throw Invalid("The Excel import reference must be an import secret reference assigned to this workspace.");
+    }
+
+    /// <summary>ADR-031: an access list names each user once, with <c>use</c> or <c>manage</c>.</summary>
+    public static IReadOnlyList<(Guid UserId, bool Manage)> Access(UpdateDataSourceAccessRequest? request)
+    {
+        if (request?.Grants is null || request.Grants.Count > MaxAccessGrants) throw Invalid($"An access list has at most {MaxAccessGrants} people.");
+        var seen = new HashSet<Guid>();
+        var result = new List<(Guid, bool)>(request.Grants.Count);
+        foreach (var grant in request.Grants)
+        {
+            if (grant is null || !Guid.TryParseExact(grant.UserId, "D", out var userId) || !seen.Add(userId) || grant.Access is not ("use" or "manage"))
+                throw Invalid("Each person appears once, with Use or Manage access.");
+            result.Add((userId, grant.Access == "manage"));
+        }
+        return result;
     }
 
     public static bool IsSqlName(string? value) => value is { Length: >= 1 and <= 128 } && value == value.Trim() && !value.Any(char.IsControl);
@@ -48,8 +96,7 @@ public static partial class DataSourceRules
     {
         if (request is null || !IsSqlName(request.SchemaName) || !IsSqlName(request.ObjectName)) throw Invalid("Choose a view, table or stored procedure from the source.");
         if (ReservedSchemas.Contains(request.SchemaName, StringComparer.OrdinalIgnoreCase)) throw Invalid("System, metadata and Excel snapshot schemas cannot be approved here.");
-        if (request.Name is null || request.Name.Length is 0 or > 200 || request.Name != request.Name.Trim() || request.Name.Any(char.IsControl))
-            throw Invalid("A display name of up to 200 characters is required.");
+        ApprovedViewName(request.Name);
         var type = request.ObjectType ?? SourceObjectTypes.View;
         if (!SourceObjectTypes.IsKnown(type)) throw Invalid("The object type must be view, table or procedure.");
         if (type != SourceObjectTypes.Procedure)
@@ -57,7 +104,20 @@ public static partial class DataSourceRules
             if (request.Parameters is not null) throw Invalid("Only stored procedures take parameters.");
             return type;
         }
-        var parameters = request.Parameters ?? [];
+        ProcedureArguments(request.Parameters ?? []);
+        return type;
+    }
+
+    /// <summary>The display name of an approved object: one trimmed line of 1–200 characters (approval and ADR-035 edit).</summary>
+    private static void ApprovedViewName(string? name)
+    {
+        if (name is null || name.Length is 0 or > 200 || name != name.Trim() || name.Any(char.IsControl))
+            throw Invalid("A display name of up to 200 characters is required.");
+    }
+
+    /// <summary>Fixed procedure values as approval accepts them; the procedure's own parameter list is checked on the server.</summary>
+    private static void ProcedureArguments(IReadOnlyList<ProcedureArgument> parameters)
+    {
         if (parameters.Count > MaxProcedureParameters) throw Invalid($"A stored procedure can have at most {MaxProcedureParameters} parameters.");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var parameter in parameters)
@@ -66,8 +126,31 @@ public static partial class DataSourceRules
             if (parameter.Value is null || parameter.Value.Length > MaxParameterValueLength || parameter.Value.Any(char.IsControl))
                 throw Invalid($"Parameter values are text of up to {MaxParameterValueLength} characters.");
         }
-        return type;
     }
+
+    /// <summary>
+    /// ADR-035 D1: an edit always names the display name; <c>Parameters</c> (omitted = unchanged) follow the approval rules.
+    /// Whether the object is a procedure and is unused is decided on the server.
+    /// </summary>
+    public static void ViewUpdate(UpdateApprovedViewRequest? request)
+    {
+        if (request is null) throw Invalid("A display name of up to 200 characters is required.");
+        ApprovedViewName(request.Name);
+        if (request.Parameters is not null) ProcedureArguments(request.Parameters);
+    }
+
+    /// <summary>Same parameter names (case-insensitive, as SQL Server) with the same text values, in any order.</summary>
+    public static bool SameArguments(IReadOnlyList<ProcedureArgument>? stored, IReadOnlyList<ProcedureArgument> requested)
+    {
+        stored ??= [];
+        if (stored.Count != requested.Count) return false;
+        var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in stored) byName[item.Name] = item.Value;
+        return requested.All(item => byName.TryGetValue(item.Name, out var value) && string.Equals(value, item.Value, StringComparison.Ordinal));
+    }
+
+    /// <summary>An approved object id in a path is a GUID; anything else looks like an unknown object.</summary>
+    public static Guid PathViewId(string? id) => Guid.TryParseExact(id, "D", out var value) ? value : throw Hidden();
 }
 
 /// <summary>ADR-023: object types a dataset can read from. Wire values are lower case; metadata stores Pascal case.</summary>

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReportingClient } from '@drp/client';
 import type { ArtifactResponse, DatasetDefinition, QueryResult } from '@drp/contracts';
 import { ReportViewer } from './viewer';
+import { LocaleProvider } from './i18n/core';
 import { loadChartRuntime } from './visuals/chart-runtime';
 
 // The chart library loads lazily; warm it once so the first chart test is not timed against the import.
@@ -158,7 +159,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
 
     const client = {
       getPublishedArtifact: vi.fn().mockResolvedValue(dashboardArtifact),
-      listDatasets: vi.fn().mockResolvedValue(sampleDatasets),
+      getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
       executeArtifact,
     } as unknown as ReportingClient;
 
@@ -191,7 +192,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
 
     const client = {
       getPublishedArtifact: vi.fn().mockResolvedValue(dashboardArtifact),
-      listDatasets: vi.fn().mockResolvedValue(sampleDatasets),
+      getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
       executeArtifact,
     } as unknown as ReportingClient;
 
@@ -240,7 +241,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
 
     const client = {
       getPublishedArtifact: vi.fn().mockResolvedValue(dashboardArtifact),
-      listDatasets: vi.fn().mockResolvedValue(sampleDatasets),
+      getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
       executeArtifact,
     } as unknown as ReportingClient;
 
@@ -290,7 +291,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
 
     const client = {
       getPublishedArtifact: vi.fn().mockResolvedValue(dashboardArtifact),
-      listDatasets: vi.fn().mockResolvedValue(sampleDatasets),
+      getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
       executeArtifact,
     } as unknown as ReportingClient;
 
@@ -331,7 +332,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
       },
     };
     const executeArtifact = vi.fn().mockResolvedValue(baseBarResult);
-    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(v2Artifact), listDatasets: vi.fn().mockResolvedValue(sampleDatasets), executeArtifact } as unknown as ReportingClient;
+    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(v2Artifact), getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!), executeArtifact } as unknown as ReportingClient;
     render(<ReportViewer client={client} artifactId="dash-1" />);
 
     expect(await screen.findByRole('heading', { name: 'Regional revenue' })).toBeTruthy();
@@ -347,7 +348,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
     const v1 = dashboardArtifact.definition as Extract<ArtifactResponse['definition'], { kind: 'dashboard'; schemaVersion: 1 }>;
     const artifact: ArtifactResponse = { ...dashboardArtifact, definition: { schemaVersion: 2, kind: 'dashboard', name: 'Paged', pages: [{ id: 'overview', name: 'Overview', widgets: [v1.widgets[0]!] }] } };
     const exportArtifact = vi.fn().mockResolvedValue(new Blob(['x']));
-    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(artifact), listDatasets: vi.fn().mockResolvedValue(sampleDatasets),
+    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(artifact), getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
       executeArtifact: vi.fn().mockResolvedValue(baseBarResult), exportArtifact } as unknown as ReportingClient;
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn().mockReturnValue('blob:x'), revokeObjectURL: vi.fn() }));
     render(<ReportViewer client={client} artifactId="dash-1" />);
@@ -374,7 +375,7 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
       },
     };
     const executeArtifact = vi.fn().mockImplementation((_id, componentId) => Promise.resolve(componentId === 'kpi-details' ? baseKpiResult : baseBarResult));
-    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(artifact), listDatasets: vi.fn().mockResolvedValue(sampleDatasets), executeArtifact } as unknown as ReportingClient;
+    const client = { getPublishedArtifact: vi.fn().mockResolvedValue(artifact), getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!), executeArtifact } as unknown as ReportingClient;
     render(<ReportViewer client={client} artifactId="dash-1" />);
 
     expect(await screen.findByRole('tab', { name: 'Overview' })).toBeTruthy();
@@ -387,5 +388,25 @@ describe('ReportViewer - BI Interaction & Cross-filter', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
     expect(screen.getByRole('tab', { name: 'Details' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('region', { name: 'Revenue by Region' })).toBeNull();
+  });
+});
+
+describe('ReportViewer in Vietnamese (ADR-033)', () => {
+  it('shows the published dashboard with Vietnamese labels and chart help', async () => {
+    const executeArtifact = vi.fn().mockImplementation((_id, compId) => Promise.resolve(compId === 'bar-regions' ? baseBarResult : compId === 'kpi-sales' ? baseKpiResult : baseHrResult));
+    const client = {
+      getPublishedArtifact: vi.fn().mockResolvedValue(dashboardArtifact),
+      getDataset: vi.fn(async (id: string) => sampleDatasets.find(item => item.id === id)!),
+      executeArtifact,
+    } as unknown as ReportingClient;
+    render(<LocaleProvider locale="vi"><ReportViewer client={client} artifactId="dash-1" onBack={() => undefined} /></LocaleProvider>);
+    expect(await screen.findByText('Sales & HR Performance')).toBeTruthy();
+    expect(screen.getByText('Dashboard đã xuất bản')).toBeTruthy();
+    expect(screen.getByText('Phiên bản 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '← Quay lại workspace' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Xuất PDF' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Xuất Excel' })).toBeTruthy();
+    await screen.findByRole('group', { name: 'Revenue by Region' });
+    expect(await screen.findByText(/^2 mục\. Dùng phím mũi tên để đọc giá trị, và nhấn Enter/)).toBeTruthy();
   });
 });

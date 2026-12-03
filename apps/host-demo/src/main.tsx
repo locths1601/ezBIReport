@@ -1,41 +1,59 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArtifactLibrary,
+  LanguageSwitcher,
   ReportingClient,
   ReportingErrorBoundary,
   ReportingProvider,
   ReportStudio,
   ReportViewer,
+  type DrpLocale,
 } from '@drp/react-sdk';
 import '@drp/react-sdk/styles.css';
 import './shell.css';
 
 // Dynamic host authentication callback.
-// The host application controls token issuance and renewal (e.g. OIDC silent renew, in-memory auth state).
-// Tokens are fetched per request and never persisted to localStorage or sessionStorage.
-// The demo identity exists only in Vite development, like Studio; a production build of this
-// sample never sends it and shows a notice instead.
-const demoToken: string | null = import.meta.env.DEV ? 'drp-demo' : null;
-
-function DevelopmentOnlyNotice() {
+// A real host issues and renews the token itself (e.g. OIDC silent renew) and passes a callback to
+// ReportingClient. This sample asks for an access token instead and keeps it in memory only: it is
+// never written to localStorage, sessionStorage, cookies or the URL.
+function TokenEntry({ onToken }: { onToken: (token: string) => void }) {
+  const [entry, setEntry] = useState('');
+  function submit(event: FormEvent) { event.preventDefault(); const token = entry.trim(); if (token) { setEntry(''); onToken(token); } }
   return (
     <div className="drp-app">
-      <main className="drp-host-content drp">
-        <div className="drp-notice drp-notice-error" role="alert">
-          <strong>Development sample only</strong>
-          <p>
-            This host demo signs in with the development demo identity and runs only under
-            <code> npm run dev:host</code>. A real host passes its own token callback to
-            <code> ReportingClient</code>.
-          </p>
+      <header className="drp-host-header">
+        <div className="drp-host-brand">
+          ◈ Northstar <small>Operations workspace</small>
         </div>
+        <div className="drp-host-auth-status">
+          <span className="drp-demo-pill">HOST SAMPLE</span>
+        </div>
+      </header>
+      <main className="drp-host-content drp">
+        <form className="drp-host-connect-card" onSubmit={submit}>
+          <span className="drp-eyebrow">EMBEDDED SDK</span>
+          <h1>Connect the host sample</h1>
+          <p>Paste an ezBIReport access token. It stays in this tab’s memory and is gone on reload.</p>
+          <label className="drp-label" htmlFor="drp-host-token">Access token</label>
+          <textarea id="drp-host-token" className="drp-input" rows={4} placeholder="eyJhbGciOiJSUzI1NiIs..." value={entry} autoComplete="off" spellCheck={false} onChange={event => setEntry(event.target.value)} />
+          <div className="drp-host-connect-actions">
+            <button className="drp-button drp-button-primary" type="submit" disabled={!entry.trim()}>Connect workspace</button>
+          </div>
+        </form>
       </main>
     </div>
   );
 }
 
-function App({ token }: { token: string }) {
+function Root() {
+  const [token, setToken] = useState<string | null>(null);
+  return token ? <App token={token} onDisconnect={() => setToken(null)} /> : <TokenEntry onToken={setToken} />;
+}
+
+function App({ token, onDisconnect }: { token: string; onDisconnect: () => void }) {
+  // ADR-033: a host passes the language to the SDK; this sample keeps it for the tab only.
+  const [locale, setLocale] = useState<DrpLocale>('en');
   const [mode, setMode] = useState<'library' | 'designer'>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('mode') === 'designer' ? 'designer' : 'library';
@@ -100,12 +118,14 @@ function App({ token }: { token: string }) {
           </button>
         </nav>
         <div className="drp-host-auth-status">
-          <span className="drp-demo-pill">DEVELOPMENT HOST DEMO</span>
+          <span className="drp-demo-pill">HOST SAMPLE</span>
+          <LanguageSwitcher locale={locale} onChange={setLocale} />
+          <button className="drp-button drp-button-small" onClick={onDisconnect}>Disconnect</button>
         </div>
       </header>
 
       <main className="drp-host-content drp">
-        <ReportingProvider client={client}>
+        <ReportingProvider client={client} locale={locale}>
           <ReportingErrorBoundary
             fallback={(error, retry) => (
               <div className="drp-notice drp-notice-error" role="alert">
@@ -138,7 +158,7 @@ function App({ token }: { token: string }) {
                   refreshKey={refreshKey}
                 />
                 <div style={{ marginTop: 30, fontSize: 11, color: '#829387' }}>
-                  Embedded using <code>@drp/react-sdk</code> with host auth callback · Sample data resets when the API restarts.
+                  Embedded using <code>@drp/react-sdk</code> with a host auth callback.
                 </div>
               </>
             )}
@@ -151,6 +171,6 @@ function App({ token }: { token: string }) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {demoToken ? <App token={demoToken} /> : <DevelopmentOnlyNotice />}
+    <Root />
   </StrictMode>
 );

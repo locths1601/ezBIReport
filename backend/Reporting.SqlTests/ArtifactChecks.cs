@@ -37,7 +37,10 @@ internal sealed partial class SqlSuite
         var artifactId = Guid.ParseExact(created.Id[2..], "N");
         Check(created.Revision == 1 && created.Status == "draft" && created.PublishedVersion is null,
             "SQL artifact creation persists a scoped revision-one draft");
-        await ExpectPlatformAsync(() => artifacts.AuthorizeExportAsync(tenantA, created.Id, cancellationToken), 404, "artifact owner requires explicit export grant");
+        // ADR-025 (owner's decision 2026-11-22, confirmed 2026-11-26): the creator of an artifact gets the export right with the other owner rights.
+        await artifacts.AuthorizeExportAsync(tenantA, created.Id, cancellationToken);
+        Check(true, "ADR-025: the creator of an artifact may export it");
+        await ExpectPlatformAsync(() => artifacts.AuthorizeExportAsync(tenantB, created.Id, cancellationToken), 404, "another tenant cannot export the artifact");
         await SqlAsync("UPDATE drp.ArtifactGrants SET CanExport=1 WHERE ArtifactId=@id AND MembershipId=@membership", ("@id", artifactId), ("@membership", MemberA));
         await artifacts.AuthorizeExportAsync(tenantA, created.Id, cancellationToken);
         var listed = await artifacts.ListAsync(tenantA, cancellationToken);

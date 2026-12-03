@@ -24,7 +24,7 @@ public sealed partial class SqlUserAdminService
         var scopes = ApiClientCredentials.Normalize(request.Scopes) ?? throw Invalid($"Choose one or more scopes: {string.Join(", ", ApiClientCredentials.Scopes)}.");
         var now = time.GetUtcNow().UtcDateTime;
         var expires = CleanExpiry(request.ExpiresAt, now);
-        await using (var count = Command(connection, transaction, context, "SELECT COUNT(*) FROM drp.ApiClients WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@TenantId AND AppId=@AppId"))
+        await using (var count = Command(connection, transaction, context, "SELECT COUNT(*) FROM drp.ApiClients c WITH(UPDLOCK,HOLDLOCK) WHERE c.TenantId=@TenantId AND c.AppId=@AppId AND c.IsPublicLink=0"))
             if ((int)(await count.ExecuteScalarAsync(ct))! >= MaxClientsPerWorkspace)
                 throw new PlatformException(409, "client_limit_reached", $"A workspace can have at most {MaxClientsPerWorkspace} API clients. Disable or reuse one.");
         var clientId = Guid.NewGuid();
@@ -95,7 +95,7 @@ public sealed partial class SqlUserAdminService
     }, ct);
 
     private static async Task<Guid?> ClientMembershipAsync(SqlConnection connection, SqlTransaction transaction, RequestContext context, Guid clientId, CancellationToken ct)
-        => await ScalarAsync<Guid?>(connection, transaction, context, clientId, "SELECT MembershipId FROM drp.ApiClients WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@TenantId AND AppId=@AppId AND ClientId=@ClientId", ct);
+        => await ScalarAsync<Guid?>(connection, transaction, context, clientId, "SELECT c.MembershipId FROM drp.ApiClients c WITH(UPDLOCK,HOLDLOCK) WHERE c.TenantId=@TenantId AND c.AppId=@AppId AND c.ClientId=@ClientId AND c.IsPublicLink=0", ct);
 
     private static async Task<T?> ScalarAsync<T>(SqlConnection connection, SqlTransaction transaction, RequestContext context, Guid clientId, string sql, CancellationToken ct)
     {
@@ -112,7 +112,9 @@ public sealed partial class SqlUserAdminService
         var rows = new List<(Guid Membership, AdminApiClient Client)>();
         await using (var command = Command(connection, transaction, context, """
             SELECT TOP (200) ClientId,DisplayName,IsEnabled,Scopes,ExpiresAt,CreatedAt,SecretRotatedAt,LastUsedAt,MembershipId
-            FROM drp.ApiClients WHERE TenantId=@TenantId AND AppId=@AppId AND (@Only IS NULL OR ClientId=@Only) ORDER BY DisplayName
+            FROM drp.ApiClients c WHERE TenantId=@TenantId AND AppId=@AppId AND (@Only IS NULL OR ClientId=@Only)
+              AND c.IsPublicLink=0 -- ADR-029: public links are listed under Public links only
+            ORDER BY DisplayName
             """))
         {
             command.Parameters.Add("@Only", SqlDbType.UniqueIdentifier).Value = (object?)only ?? DBNull.Value;
@@ -134,7 +136,7 @@ public sealed partial class SqlUserAdminService
         }).ToArray();
     }
 
-    private static DateTime? CleanExpiry(DateTimeOffset? value, DateTime now)
+    internal static DateTime? CleanExpiry(DateTimeOffset? value, DateTime now)
     {
         if (value is null) return null;
         var utc = value.Value.UtcDateTime;

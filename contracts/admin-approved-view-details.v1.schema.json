@@ -49,7 +49,7 @@
         "additionalProperties": false
       },
       "minItems": 1,
-      "maxItems": 100
+      "maxItems": 200
     },
     "parameters": {
       "description": "ADR-024: a procedure approval's parameters with their fixed (default) values.",

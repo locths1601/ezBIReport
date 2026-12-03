@@ -1,4 +1,4 @@
-import type { AuthChangePasswordRequest, AuthLoginRequest, AuthSession, AuthToken, AuthWorkspace } from '@drp/contracts';
+import type { AuthChangePasswordRequest, AuthLoginRequest, AuthPlatformToken, AuthSession, AuthToken, AuthWorkspace } from '@drp/contracts';
 import { ReportingError } from './index';
 
 export interface DrpAuthClientOptions { baseUrl: string; fetch?: typeof globalThis.fetch }
@@ -37,6 +37,8 @@ export class DrpAuthClient {
   token(workspace: Pick<AuthWorkspace, 'tenantId' | 'appId'>, signal?: AbortSignal): Promise<AuthToken> {
     return this.call<AuthToken>('/token', 'POST', { tenantId: workspace.tenantId, appId: workspace.appId }, signal) as Promise<AuthToken>;
   }
+  /** ADR-032: a platform token (no workspace) for a platform administrator; the refresh cookie rotates. */
+  platformToken(signal?: AbortSignal): Promise<AuthPlatformToken> { return this.call<AuthPlatformToken>('/platform-token', 'POST', undefined, signal) as Promise<AuthPlatformToken>; }
   async changePassword(request: AuthChangePasswordRequest, signal?: AbortSignal): Promise<void> { await this.call('/password', 'POST', { currentPassword: request.currentPassword, newPassword: request.newPassword }, signal); }
   async logout(signal?: AbortSignal): Promise<void> { await this.call('/logout', 'POST', undefined, signal); }
 }
@@ -60,6 +62,30 @@ export class DrpSession {
   readonly getAccessToken = (): Promise<string> => {
     if (this.now() < this.expiresAt - 60_000) return Promise.resolve(this.token.accessToken);
     this.pending ??= this.auth.token(this.token.workspace).then(next => {
+      this.token = next;
+      this.expiresAt = this.now() + next.expiresIn * 1000;
+      return next.accessToken;
+    }).finally(() => { this.pending = null; });
+    return this.pending;
+  };
+}
+
+/** ADR-032: keeps a platform token fresh, like `DrpSession` for a workspace. Pass `getAccessToken` to a `ReportingClient` used only for platform calls. */
+export class DrpPlatformSession {
+  private token: AuthPlatformToken;
+  private expiresAt: number;
+  private pending: Promise<string> | null = null;
+
+  constructor(private readonly auth: DrpAuthClient, token: AuthPlatformToken, private readonly now: () => number = () => Date.now()) {
+    this.token = token;
+    this.expiresAt = now() + token.expiresIn * 1000;
+  }
+
+  get current(): AuthPlatformToken { return this.token; }
+
+  readonly getAccessToken = (): Promise<string> => {
+    if (this.now() < this.expiresAt - 60_000) return Promise.resolve(this.token.accessToken);
+    this.pending ??= this.auth.platformToken().then(next => {
       this.token = next;
       this.expiresAt = this.now() + next.expiresIn * 1000;
       return next.accessToken;

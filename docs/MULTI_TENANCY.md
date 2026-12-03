@@ -48,17 +48,17 @@ DRP is designed for enterprise environments where customers cannot share tables 
    - Any query string on a `/v1` route returns `400 Bad Request`.
    - An `X-Tenant-Id` or `X-App-Id` header returns `400 Bad Request`.
    - Request bodies are strict DTOs: an unknown property such as `tenantId` is rejected.
-2. **JWT validation** (`Authentication:Mode=Jwt`, see [AUTH.md](AUTH.md)):
+2. **JWT validation** (always on, see [AUTH.md](AUTH.md)):
    - Issuer (`iss`) must equal the configured HTTPS issuer.
    - Audience (`aud`) must equal the configured audience.
    - The signature must be RS256. The key is either `Authentication:PublicKeyPem` (RSA ≥ 2048 bits) or discovered through OIDC metadata from the issuer.
    - Expiry is required, with zero clock skew.
    - The token must carry exactly one non-empty `iss`, `sub`, `tenant_id` and `app_id` claim, each at most 256 characters.
-3. **Enrollment and membership check on every request** (SQL mode, `SqlMetadataRepository`):
+3. **Enrollment and membership check on every request** (`SqlMetadataRepository`; there is no configuration fallback):
    - The tenant, the application and the application–tenant link must all be enabled (`IsEnabled = 1`).
    - Exactly one enabled `drp.Memberships` row must match `(TenantId, AppId, Issuer, Subject)` using binary-exact comparison.
    - Dataset grants are loaded for that membership. Revocations take effect on the next request.
-4. **Fail-closed semantics:** a token that is valid cryptographically but is not enrolled or has no membership gets `403 Forbidden`. If metadata is unavailable the API returns `503`. No default or fallback tenant is ever assumed. Demo authentication refuses to start outside Development.
+4. **Fail-closed semantics:** a token that is valid cryptographically but is not enrolled or has no membership gets `403 Forbidden`. If metadata is unavailable the API returns `503`. No default or fallback tenant is ever assumed. There is no demo authentication; the API refuses to start without the metadata connection string and an HTTPS issuer and audience.
 
 ---
 
@@ -80,9 +80,5 @@ DRP is designed for enterprise environments where customers cannot share tables 
 
 ## 4. Verification & Negative Security Tests
 
-- `backend/Reporting.AuthTests` runs a real JWT host over the Demo store. It covers:
-  - Parallel tenant A/B requests.
-  - Guessed IDs (IDOR) returning `404`.
-  - Tampered signatures, wrong audiences and forged claims.
-  - Revocation, and that tokens and keys never appear in logs.
-- `backend/Reporting.SqlTests` runs the same isolation rules against real SQL Server databases (routing, catalog, artifact grants, revocation). It runs only when `DRP_SQL_TEST_ADMIN_CONNECTION` is configured. It connects as `sa`, so it does not prove the least-privilege runtime permissions (see [DOCS-SYNC-2026-11-15.md](DOCS-SYNC-2026-11-15.md)).
+- `backend/Reporting.SqlTests` is the only suite that tests isolation over HTTP. It runs a real signed-JWT host against real SQL Server databases: parallel tenant A/B requests, cross-tenant query isolation, routing, catalog, artifact grants, revocation, and that tokens and keys never appear in logs. It runs only when `DRP_SQL_TEST_ADMIN_CONNECTION` points at a disposable SQL Server (CI starts one in Docker); otherwise it reports `NOT RUN`. It connects as `sa`, so it does not prove the least-privilege runtime permissions (see [DOCS-SYNC-2026-11-15.md](DOCS-SYNC-2026-11-15.md)).
+- The former `Reporting.AuthTests` suite (tampered signatures, wrong audiences, forged claims, IDOR guesses over the Demo store) was removed with Demo mode on 2026-11-25 and not ported (ADR-027 in [DECISIONS.md](DECISIONS.md)). Those negative token cases are a known gap until they are rebuilt on SQL.

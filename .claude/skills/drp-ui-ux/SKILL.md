@@ -29,8 +29,8 @@ Every item applies to every data-bound component you add or change:
 ## Tests and evidence
 
 - Vitest + Testing Library beside the source (`*.test.tsx`); query by role and accessible name. Radix selects are driven with `pickOption` / `selectedValue` from `src/ui/test-utils.ts`. Cover the state matrix, not just the happy path.
-- Browser flows in `tests/e2e` (Playwright) for journeys.
-- Look at it: start `api-demo` + `studio` (or `host-demo`) from `.claude/launch.json`, walk the task with the keyboard, resize to the four sizes above, check text contrast with computed styles. Screenshots go in `artifacts/screenshots/` named `<screen>-<state>-<size>.png`.
+- There is no browser E2E suite (removed with Demo mode, ADR-027); journeys are checked by hand in the browser pane.
+- Look at it: start `api-sql` + `studio` (or `host-demo`) from `.claude/launch.json`, sign in with a DRP account (the host demo needs a pasted access token), walk the task with the keyboard, resize to the four sizes above, check text contrast with computed styles. Screenshots go in `artifacts/screenshots/` named `<screen>-<state>-<size>.png`.
 - Frontend PR handoff adds the UX artifacts from `rules/05` (user task wireflow, state matrix, screenshots desktop + narrow, keyboard walkthrough). No browser available → write "Not verified", never an invented screenshot.
 
 ## Review mode

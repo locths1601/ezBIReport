@@ -8,7 +8,7 @@ using Reporting.Core;
 
 namespace Reporting.Infrastructure.SqlServer;
 
-public sealed class SqlArtifactStore(
+public sealed partial class SqlArtifactStore(
     SqlMetadataConnectionFactory factory,
     IDatasetCatalog catalog,
     IQueryExecutor executor) : IArtifactStore
@@ -31,8 +31,8 @@ public sealed class SqlArtifactStore(
             using var command = ContextCommand(connection, """
                 SELECT TOP (1001) a.ArtifactId,a.Revision,a.Status,a.DraftJson,a.PublishedVersion
                 FROM drp.Artifacts a
-                JOIN drp.ArtifactGrants g ON g.TenantId=a.TenantId AND g.AppId=a.AppId AND g.ArtifactId=a.ArtifactId
-                WHERE a.TenantId=@TenantId AND a.AppId=@AppId AND g.MembershipId=@MembershipId AND g.IsEnabled=1 AND g.CanRead=1
+                JOIN drp.EffectiveArtifactGrants g ON g.TenantId=a.TenantId AND g.AppId=a.AppId AND g.ArtifactId=a.ArtifactId
+                WHERE a.TenantId=@TenantId AND a.AppId=@AppId AND g.MembershipId=@MembershipId AND g.CanRead=1
                 ORDER BY a.UpdatedAt DESC,a.ArtifactId
                 """, context);
             command.Parameters.Add("@MembershipId", SqlDbType.UniqueIdentifier).Value = membershipId;
@@ -202,6 +202,11 @@ public sealed class SqlArtifactStore(
         _ = await ReadDraftForActionAsync(context, ParseId(id), "CanExport", ct);
     }
 
+    public async Task AuthorizeExecuteAsync(RequestContext context, string id, CancellationToken ct)
+    {
+        _ = await ReadDraftForActionAsync(context, ParseId(id), "CanExecute", ct);
+    }
+
     public async Task<QueryResult> ExecutePublishedAsync(RequestContext context, string id, string componentId, int expectedPublishedVersion, IReadOnlyList<QueryFilter>? filters, CancellationToken cancellationToken, DrillRequest? drill = null, IReadOnlyList<ProcedureArgument>? parameters = null)
     {
         Validation.Require(expectedPublishedVersion >= 1);
@@ -350,13 +355,13 @@ public sealed class SqlArtifactStore(
             SELECT m.MembershipId,a.Revision,a.Status,a.DraftJson,a.PublishedVersion,
                    g.CanRead,g.CanEdit,g.CanPublish,g.CanExecute,g.CanExport
             FROM drp.Artifacts a{lockHint}
-            JOIN drp.ArtifactGrants g ON g.TenantId=a.TenantId AND g.AppId=a.AppId AND g.ArtifactId=a.ArtifactId
+            JOIN drp.EffectiveArtifactGrants g ON g.TenantId=a.TenantId AND g.AppId=a.AppId AND g.ArtifactId=a.ArtifactId
             JOIN drp.Memberships m ON m.TenantId=g.TenantId AND m.AppId=g.AppId AND m.MembershipId=g.MembershipId AND m.IsEnabled=1
             JOIN drp.Tenants t ON t.TenantId=m.TenantId AND t.IsEnabled=1
             JOIN drp.Applications p ON p.AppId=m.AppId AND p.IsEnabled=1
             JOIN drp.ApplicationTenants atn ON atn.TenantId=m.TenantId AND atn.AppId=m.AppId AND atn.IsEnabled=1
             WHERE a.TenantId=@TenantId AND a.AppId=@AppId AND a.ArtifactId=@ArtifactId
-              AND m.Issuer=@Issuer AND m.Subject=@Subject AND g.IsEnabled=1
+              AND m.Issuer=@Issuer AND m.Subject=@Subject
               AND DATALENGTH(m.TenantId)=DATALENGTH(@TenantId) AND DATALENGTH(m.AppId)=DATALENGTH(@AppId)
               AND DATALENGTH(m.Issuer)=DATALENGTH(@Issuer) AND DATALENGTH(m.Subject)=DATALENGTH(@Subject)
             """;
@@ -380,8 +385,9 @@ public sealed class SqlArtifactStore(
     private async Task<Guid> FindMembershipAsync(SqlConnection connection, SqlTransaction? transaction, RequestContext context, CancellationToken cancellationToken, bool requireCreate = false)
     {
         using var command = ContextCommand(connection, """
-            SELECT TOP (2) m.MembershipId,m.CanCreateArtifact
+            SELECT TOP (2) m.MembershipId,c.CanCreateArtifact
             FROM drp.Memberships m
+            JOIN drp.EffectiveMembershipCapabilities c ON c.TenantId=m.TenantId AND c.AppId=m.AppId AND c.MembershipId=m.MembershipId
             JOIN drp.Tenants t ON t.TenantId=m.TenantId AND t.IsEnabled=1
             JOIN drp.Applications a ON a.AppId=m.AppId AND a.IsEnabled=1
             JOIN drp.ApplicationTenants atn ON atn.TenantId=m.TenantId AND atn.AppId=m.AppId AND atn.IsEnabled=1
@@ -403,7 +409,7 @@ public sealed class SqlArtifactStore(
     {
         using var command = ContextCommand(connection, """
             SELECT COUNT(*)
-            FROM drp.DatasetGrants g WITH(UPDLOCK,HOLDLOCK)
+            FROM drp.EffectiveDatasetGrants g
             JOIN drp.Datasets d WITH(HOLDLOCK) ON d.TenantId=g.TenantId AND d.DatasetId=g.DatasetId AND d.IsEnabled=1
             JOIN drp.DatasetVersions v WITH(UPDLOCK,HOLDLOCK) ON v.TenantId=d.TenantId AND v.DatasetId=d.DatasetId AND v.Status=N'Published'
             JOIN drp.TenantDataSources s WITH(HOLDLOCK) ON s.TenantId=v.TenantId AND s.Alias=v.SourceAlias AND s.IsEnabled=1
@@ -412,7 +418,7 @@ public sealed class SqlArtifactStore(
             JOIN drp.Applications a WITH(HOLDLOCK) ON a.AppId=m.AppId AND a.IsEnabled=1
             JOIN drp.ApplicationTenants atn WITH(HOLDLOCK) ON atn.TenantId=m.TenantId AND atn.AppId=m.AppId AND atn.IsEnabled=1
             WHERE g.TenantId=@TenantId AND g.AppId=@AppId AND g.MembershipId=@MembershipId
-              AND g.DatasetId=@DatasetId AND g.IsEnabled=1 AND g.CanRead=1 AND g.CanQuery=1
+              AND g.DatasetId=@DatasetId AND g.CanRead=1 AND g.CanQuery=1
               AND v.Version=@DatasetVersion
               AND v.Version=(SELECT MAX(latest.Version) FROM drp.DatasetVersions latest WITH(HOLDLOCK)
                              WHERE latest.TenantId=v.TenantId AND latest.DatasetId=v.DatasetId AND latest.Status=N'Published')

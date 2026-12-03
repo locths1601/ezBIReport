@@ -1,5 +1,6 @@
 # ADR-021 — Data source catalog in the UI (aliases, approved views, datasets per source)
 
+- Superseded in part by ADR-027 ([DECISIONS.md](../DECISIONS.md), 2026-11-25): the Development demo catalog (Decision 6) no longer exists.
 - Status: **Accepted by the owner on 2026-11-19** ("Anh cần thêm một menu quản lý kết nối datasource và danh sách các dataset theo datasource ngay trên UI, chứ không phải dưới các file code, json hay hard code").
 - Date: 2026-11-19. Ticket: [TASK-021](../TASK-021.md). Screen: [UX-002](../ux/UX-002_DATASOURCE_MANAGEMENT.md), blueprint S-02.
 - Context:

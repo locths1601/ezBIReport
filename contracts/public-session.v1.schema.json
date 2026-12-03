@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/public-session.v1.schema.json",
+  "description": "ADR-029: a 15-minute embed token for one public link; the page renews it before it expires.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "embedToken": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 8192
+    },
+    "tokenType": {
+      "const": "Bearer"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "artifactId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "embedToken",
+    "tokenType",
+    "expiresAt",
+    "artifactId",
+    "title"
+  ]
+}

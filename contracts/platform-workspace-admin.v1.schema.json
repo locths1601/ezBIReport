@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-workspace-admin.v1.schema.json",
+  "description": "ADR-032: an administrator of a workspace.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "userId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "loginName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "viaGroup": {
+      "type": "boolean",
+      "description": "Administrator through a group of the workspace; only a workspace administrator can change that."
+    }
+  },
+  "required": [
+    "userId",
+    "loginName",
+    "displayName",
+    "enabled",
+    "viaGroup"
+  ]
+}

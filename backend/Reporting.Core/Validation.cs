@@ -44,16 +44,7 @@ public static partial class Validation
         if (q.TopN is not null)
             Require(q.TopN.N is >= 1 and <= 100 && q.TopN.Direction is "top" or "bottom" && q.TopN.By is not null && measureOutputs.Contains(q.TopN.By),
                 "Top N needs a selected value and a count from 1 to 100.");
-        foreach (var filter in q.Filters!)
-        {
-            Require(filter is not null); Require(fields.TryGetValue(filter!.Field, out var field) && field.Filterable);
-            Require(new[] { "eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull" }.Contains(filter.Op));
-            if (filter.Op == "isNull") { Require(filter.Value is null); continue; }
-            Require(filter.Value is not null);
-            if (filter.Value.Value.ValueKind == JsonValueKind.Null) { Require(filter.Op is "eq" or "ne"); continue; }
-            if (filter.Op == "in") { Require(filter.Value!.Value.ValueKind == System.Text.Json.JsonValueKind.Array && filter.Value.Value.GetArrayLength() is >= 1 and <= 100); foreach (var v in filter.Value.Value.EnumerateArray()) ValidateValue(field!, v); }
-            else ValidateValue(field!, filter.Value!.Value);
-        }
+        foreach (var filter in q.Filters!) FilterOf(filter, fields);
         foreach (var sort in q.Sort!)
         {
             Require(sort is not null && outputs.Contains(sort.Field) && sort.Direction is "asc" or "desc");
@@ -61,6 +52,20 @@ public static partial class Validation
             Require(fields.TryGetValue(fieldId, out var sortField) && sortField.Sortable);
         }
         Parameters(q.Parameters, d);
+    }
+
+    /// <summary>One filter against a dataset version: a filterable field, a known operator and values of the field's type.</summary>
+    public static void Filter(QueryFilter? filter, DatasetDefinition d) => FilterOf(filter, d.Fields.ToDictionary(f => f.Id, StringComparer.Ordinal));
+
+    private static void FilterOf(QueryFilter? filter, IReadOnlyDictionary<string, DatasetField> fields)
+    {
+        Require(filter is not null); Require(fields.TryGetValue(filter!.Field, out var field) && field.Filterable);
+        Require(new[] { "eq", "ne", "gt", "gte", "lt", "lte", "in", "isNull" }.Contains(filter.Op));
+        if (filter.Op == "isNull") { Require(filter.Value is null); return; }
+        Require(filter.Value is not null);
+        if (filter.Value.Value.ValueKind == JsonValueKind.Null) { Require(filter.Op is "eq" or "ne"); return; }
+        if (filter.Op == "in") { Require(filter.Value!.Value.ValueKind == System.Text.Json.JsonValueKind.Array && filter.Value.Value.GetArrayLength() is >= 1 and <= 100); foreach (var v in filter.Value.Value.EnumerateArray()) ValidateValue(field!, v); }
+        else ValidateValue(field!, filter.Value!.Value);
     }
 
     /// <summary>

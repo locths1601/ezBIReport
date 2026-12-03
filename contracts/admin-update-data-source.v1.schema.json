@@ -1,14 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://drp.example/contracts/admin-update-data-source.v1.schema.json",
+  "description": "ADR-031: edit a data source. Omitted fields stay unchanged; an empty displayName or description clears it. The alias, server and database never change.",
   "type": "object",
   "properties": {
     "enabled": {
       "type": "boolean"
+    },
+    "displayName": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "secretReference": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^env:DRP_SOURCE_[A-Z0-9_]{1,180}$"
+    },
+    "importSecretReference": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^env:DRP_IMPORT_[A-Z0-9_]{1,180}$"
     }
   },
-  "required": [
-    "enabled"
-  ],
+  "minProperties": 1,
   "additionalProperties": false
 }

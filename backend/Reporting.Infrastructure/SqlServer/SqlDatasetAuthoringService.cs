@@ -59,12 +59,12 @@ public sealed partial class SqlDatasetAuthoringService(SqlMetadataConnectionFact
     {
         const string sql = """
             SELECT p.CanDiscover,p.CanManage,p.CanPublish
-            FROM drp.DatasetAuthorPermissions p WITH(UPDLOCK,HOLDLOCK)
+            FROM drp.EffectiveMembershipCapabilities p
             JOIN drp.Memberships m WITH(UPDLOCK,HOLDLOCK) ON m.TenantId=p.TenantId AND m.AppId=p.AppId AND m.MembershipId=p.MembershipId AND m.IsEnabled=1
             JOIN drp.ApplicationTenants e WITH(UPDLOCK,HOLDLOCK) ON e.TenantId=m.TenantId AND e.AppId=m.AppId AND e.IsEnabled=1
             JOIN drp.Tenants t WITH(UPDLOCK,HOLDLOCK) ON t.TenantId=m.TenantId AND t.IsEnabled=1
             JOIN drp.Applications a WITH(UPDLOCK,HOLDLOCK) ON a.AppId=m.AppId AND a.IsEnabled=1
-            WHERE p.TenantId=@TenantId AND p.AppId=@AppId AND p.IsEnabled=1 AND m.Issuer=@Issuer AND m.Subject=@Subject
+            WHERE p.TenantId=@TenantId AND p.AppId=@AppId AND m.Issuer=@Issuer AND m.Subject=@Subject
               AND DATALENGTH(m.Issuer)=DATALENGTH(@Issuer) AND DATALENGTH(m.Subject)=DATALENGTH(@Subject)
               AND DATALENGTH(m.TenantId)=DATALENGTH(@TenantId) AND DATALENGTH(m.AppId)=DATALENGTH(@AppId)
             """;
@@ -74,6 +74,16 @@ public sealed partial class SqlDatasetAuthoringService(SqlMetadataConnectionFact
         if (await reader.ReadAsync(ct)) throw Hidden();
     }
 
+    // ADR-031: an approved object is usable only when the caller has Use (or Manage) on its data source:
+    // a direct grant, or CanManageSources for every source (drp.EffectiveDataSourceGrants).
+    private const string UsableSource = """
+
+              AND EXISTS(SELECT 1 FROM drp.EffectiveDataSourceGrants g
+                JOIN drp.Memberships cm ON cm.TenantId=g.TenantId AND cm.AppId=g.AppId AND cm.MembershipId=g.MembershipId
+                WHERE g.TenantId=v.TenantId AND g.AppId=v.AppId AND g.Alias=v.SourceAlias AND cm.Issuer=@Issuer AND cm.Subject=@Subject
+                  AND DATALENGTH(cm.Issuer)=DATALENGTH(@Issuer) AND DATALENGTH(cm.Subject)=DATALENGTH(@Subject))
+            """;
+
     private sealed record Approval(Guid Id, string Name, DatasetSource Source, string AppId);
     private async Task<Approval> ApprovalById(SqlConnection connection, SqlTransaction transaction, RequestContext c, Guid id, CancellationToken ct)
     {
@@ -82,7 +92,7 @@ public sealed partial class SqlDatasetAuthoringService(SqlMetadataConnectionFact
             FROM drp.ApprovedViews v WITH(UPDLOCK,HOLDLOCK)
             JOIN drp.TenantDataSources s WITH(UPDLOCK,HOLDLOCK) ON s.TenantId=v.TenantId AND s.Alias=v.SourceAlias AND s.IsEnabled=1
             WHERE v.TenantId=@TenantId AND v.AppId=@AppId AND v.ApprovedViewId=@Id AND v.IsEnabled=1
-            """;
+            """ + UsableSource;
         await using var command = Command(connection, transaction, c, sql);
         command.Parameters.Add("@Id", SqlDbType.UniqueIdentifier).Value = id;
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -100,8 +110,8 @@ public sealed partial class SqlDatasetAuthoringService(SqlMetadataConnectionFact
         await using var command = Command(connection, transaction, context, """
             SELECT TOP(1001) v.ApprovedViewId,v.Name FROM drp.ApprovedViews v
             JOIN drp.TenantDataSources s ON s.TenantId=v.TenantId AND s.Alias=v.SourceAlias AND s.IsEnabled=1
-            WHERE v.TenantId=@TenantId AND v.AppId=@AppId AND v.IsEnabled=1 ORDER BY v.Name,v.ApprovedViewId
-            """);
+            WHERE v.TenantId=@TenantId AND v.AppId=@AppId AND v.IsEnabled=1
+            """ + UsableSource + " ORDER BY v.Name,v.ApprovedViewId");
         await using var reader = await command.ExecuteReaderAsync(ct);
         var result = new List<ApprovedViewSummary>();
         while (await reader.ReadAsync(ct)) { if (result.Count >= 1000) throw Unavailable(); result.Add(new(reader.GetGuid(0).ToString("D"), reader.GetString(1))); }
@@ -226,7 +236,7 @@ public sealed partial class SqlDatasetAuthoringService(SqlMetadataConnectionFact
     private static void Shape(DatasetDraftWrite? draft)
     {
         if (draft is null || !Bounded(draft.DatasetId, 200) || !LogicalId().IsMatch(draft.DatasetId) || !Guid.TryParseExact(draft.ApprovedViewId, "D", out _) ||
-            !Bounded(draft.Name, 200) || draft.Description is null || draft.Description.Length > 4000 || !Bounded(draft.Grain, 200) || draft.Fields is null || draft.Fields.Count > 100) throw Invalid();
+            !Bounded(draft.Name, 200) || draft.Description is null || draft.Description.Length > 4000 || !Bounded(draft.Grain, 200) || draft.Fields is null || draft.Fields.Count > SqlDatasetSchemaInspector.MaxColumns) throw Invalid();
         if (draft.Parameters is { } chosen && (chosen.Count > 20 || chosen.Any(item => item is null || !DataSourceRules.IsParameterName(item.Name) || !Bounded(item.Label, 200))))
             throw Invalid("Each parameter viewers may change needs a name such as @FromDate and a label of at most 200 characters.");
         foreach (var field in draft.Fields)

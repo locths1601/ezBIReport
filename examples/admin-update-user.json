@@ -25,5 +25,6 @@
       "canExecute": true,
       "canExport": true
     }
-  ]
+  ],
+  "role": "viewer"
 }

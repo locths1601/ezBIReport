@@ -4,6 +4,9 @@ import { filtersForValue, formatPeriod } from './visuals/periods';
 import { ReportingError } from '@drp/client';
 import { buildVisualModel, getPrimaryColor } from './visuals/chart-model';
 import { EChart } from './visuals/echart';
+import { numberFormat, useI18n, useT, type DrpLocale } from './i18n/core';
+import { useErrorText } from './i18n/errors';
+import { commonMessages } from './i18n/messages/common';
 
 export { COLOR_THEMES, getPrimaryColor } from './visuals/chart-model';
 
@@ -28,20 +31,25 @@ export function describeActive(active: ActiveFilter): string {
 }
 
 export function ErrorNotice({ error, retry }: { error: unknown; retry?: () => void }) {
+  const t = useT(commonMessages);
+  const describe = useErrorText();
   const status = error instanceof ReportingError ? error.status : undefined;
-  const title = status === 401 ? 'Sign in to your reporting workspace' : status === 403 ? 'You do not have permission for this action' : status === 503 ? 'The reporting service is temporarily unavailable' : status !== undefined && status >= 500 ? 'The reporting service couldn’t complete the request' : 'We couldn’t complete that request';
-  const guidance = status === 401 ? 'Sign in again through your host application, then retry. Contact your administrator if this workspace is not connected to your organization’s sign-in.' : status === 403 ? 'Ask your administrator to check your workspace and dataset permissions, then retry.' : error instanceof TypeError ? 'Check your network connection and whether the reporting service is reachable, then retry.' : status !== undefined && status >= 500 ? 'Retry the request. If the problem continues, verify that the reporting service is running and contact your administrator.' : '';
-  const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-  return <div className="drp-notice drp-notice-error" role="alert"><strong>{title}</strong><p>{message}</p>{guidance && <p>{guidance}</p>}{error instanceof ReportingError && error.correlationId && <small>Reference: {error.correlationId}</small>}{retry && <button className="drp-button drp-button-small" onClick={retry}>Try again</button>}</div>;
+  const title = status === 401 ? t('error.title.401') : status === 403 ? t('error.title.403') : status === 503 ? t('error.title.503') : status !== undefined && status >= 500 ? t('error.title.5xx') : t('error.title.default');
+  const guidance = status === 401 ? t('error.guidance.401') : status === 403 ? t('error.guidance.403') : error instanceof TypeError ? t('error.guidance.network') : status !== undefined && status >= 500 ? t('error.guidance.5xx') : '';
+  const text = describe(error);
+  return <div className="drp-notice drp-notice-error" role="alert"><strong>{title}</strong><p>{text.message}</p>{guidance && <p>{guidance}</p>}
+    {text.detail && <details className="drp-error-details"><summary>{t('error.details')}</summary><code>{text.detail}</code></details>}
+    {text.correlationId && <small>{t('error.reference', { id: text.correlationId })}</small>}{retry && <button className="drp-button drp-button-small" onClick={retry}>{t('tryAgain')}</button>}</div>;
 }
 
-export function Loading({ label = 'Loading your workspace…' }: { label?: string }) {
-  return <div className="drp-loading" role="status"><span className="drp-spinner" />{label}</div>;
+export function Loading({ label }: { label?: string }) {
+  const t = useT(commonMessages);
+  return <div className="drp-loading" role="status"><span className="drp-spinner" />{label ?? t('loadingWorkspace')}</div>;
 }
 
-function format(value: Scalar | undefined) {
+function format(value: Scalar | undefined, locale: DrpLocale) {
   if (value === null || value === undefined) return '—';
-  return typeof value === 'number' ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value) : String(value);
+  return typeof value === 'number' ? numberFormat(locale, { maximumFractionDigits: 2 }).format(value) : String(value);
 }
 
 export function ResultTable({
@@ -55,7 +63,9 @@ export function ResultTable({
   onSelectDimension?: (field: string, value: Scalar) => void;
   columnLabels?: Record<string, string>;
 }) {
-  if (result.rows.length === 0) return <div className="drp-empty"><span>○</span><h3>No matching data</h3><p>Try a different selection or filter.</p></div>;
+  const t = useT(commonMessages);
+  const { locale } = useI18n();
+  if (result.rows.length === 0) return <div className="drp-empty"><span>○</span><h3>{t('noMatchingData')}</h3><p>{t('noMatchingDataHint')}</p></div>;
   const dimCol = result.columns.find(c => c.dataType === 'string' || c.dataType === 'date');
 
   return (
@@ -94,7 +104,7 @@ export function ResultTable({
               >
                 {result.columns.map(column => (
                   <td key={column.id} className={['decimal', 'integer'].includes(column.dataType) ? 'drp-numeric' : ''}>
-                    {format(row[column.id])}
+                    {format(row[column.id], locale)}
                   </td>
                 ))}
               </tr>
@@ -102,7 +112,7 @@ export function ResultTable({
           })}
         </tbody>
       </table>
-      {result.hasMore && <p className="drp-caption">Showing the preview limit. More rows are available.</p>}
+      {result.hasMore && <p className="drp-caption">{t('previewLimit')}</p>}
     </div>
   );
 }
@@ -139,13 +149,15 @@ export interface ResultVisualProps {
 }
 
 export function ResultVisual({ result, type, options, query, encoding, view = 'visual', height = 260, activeFilter, onSelectDimension, onSelectValues, columnLabels, title }: ResultVisualProps) {
+  const t = useT(commonMessages);
+  const { locale } = useI18n();
   const interactive = Boolean(onSelectDimension);
   const labelsKey = columnLabels ? JSON.stringify(columnLabels) : '';
   const model = useMemo(
-    () => buildVisualModel({ type, result, options, query, encoding, activeFilter, interactive, reducedMotion: prefersReducedMotion(), columnLabels }),
+    () => buildVisualModel({ type, result, options, query, encoding, activeFilter, interactive, reducedMotion: prefersReducedMotion(), columnLabels, locale }),
     // columnLabels is compared by value so a fresh object on each render does not redraw the chart.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [type, result, options, query, encoding, activeFilter, interactive, labelsKey],
+    [type, result, options, query, encoding, activeFilter, interactive, labelsKey, locale],
   );
   const table = <ResultTable result={result} activeFilter={activeFilter} onSelectDimension={onSelectDimension} columnLabels={columnLabels} />;
   if (view === 'table') return table;
@@ -158,7 +170,7 @@ export function ResultVisual({ result, type, options, query, encoding, view = 'v
     };
     return <fieldset className="drp-slicer" disabled={!onSelectValues}>
       <legend className="drp-sr-only">{model.label}</legend>
-      {selected.length > 0 && <button type="button" className="drp-link-button drp-slicer-clear" onClick={() => onSelectValues?.(model.fieldId, [])}>Clear selection</button>}
+      {selected.length > 0 && <button type="button" className="drp-link-button drp-slicer-clear" onClick={() => onSelectValues?.(model.fieldId, [])}>{t('clearSelection')}</button>}
       <div className="drp-slicer-list">
         {model.values.map(item => <label key={JSON.stringify(item.raw)} className="drp-check-label drp-slicer-item">
           <input type="checkbox" checked={selected.includes(item.raw)} onChange={() => toggle(item.raw)} />
@@ -185,11 +197,11 @@ export function ResultVisual({ result, type, options, query, encoding, view = 'v
           {hasColumns && <tr>
             <th scope="col" colSpan={matrix.rowLabels.length} className="drp-matrix-corner">{matrix.columnLabel}</th>
             {matrix.columnKeys.map(key => <th key={key} scope="colgroup" colSpan={matrix.valueLabels.length}>{key}</th>)}
-            <th scope="colgroup" colSpan={matrix.valueLabels.length}>Total</th>
+            <th scope="colgroup" colSpan={matrix.valueLabels.length}>{t('total')}</th>
           </tr>}
           {(!hasColumns || multiValue) && <tr>
             {matrix.rowLabels.map(label => <th key={label} scope="col">{hasColumns ? '' : label}</th>)}
-            {(hasColumns ? [...matrix.columnKeys, 'Total'] : ['']).flatMap(key => matrix.valueLabels.map(label => <th key={`${key}-${label}`} scope="col" className="drp-number">{label}</th>))}
+            {(hasColumns ? [...matrix.columnKeys, t('total')] : ['']).flatMap(key => matrix.valueLabels.map(label => <th key={`${key}-${label}`} scope="col" className="drp-number">{label}</th>))}
           </tr>}
         </thead>
         <tbody>
@@ -201,7 +213,7 @@ export function ResultVisual({ result, type, options, query, encoding, view = 'v
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colSpan={matrix.rowLabels.length}>Total</th>
+            <th scope="row" colSpan={matrix.rowLabels.length}>{t('total')}</th>
             {matrix.totals.map((cell, index) => <td key={index} className="drp-number drp-matrix-total">{cell}</td>)}
           </tr>
         </tfoot>

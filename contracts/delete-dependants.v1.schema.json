@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/delete-dependants.v1.schema.json",
+  "description": "ADR-034: what a permanent delete would take with it. Names and counts only, never data. Asked before the confirmation so a cascade is never a surprise.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "description": "Reports and dashboards that would be deleted as well. Empty when deleting an artifact.",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "report",
+              "dashboard"
+            ]
+          },
+          "published": {
+            "description": "A published artifact has viewers who lose it at once.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "published"
+        ]
+      }
+    },
+    "publicLinkCount": {
+      "description": "Active public links that would stop working, including those of the artifacts above.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "publishedArtifactCount": {
+      "description": "How many of the artifacts above are published.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "artifacts",
+    "publicLinkCount",
+    "publishedArtifactCount"
+  ]
+}

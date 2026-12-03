@@ -76,6 +76,8 @@ under identical tenant permissions. Comprehensive integration guide added in
 `docs/SDK-INTEGRATION-GUIDE.md`. 53 Vitest frontend tests, 12 Playwright E2E browser
 tests, and the complete verification suite pass 100%; see `TASK-013.md`. Next implementation: TASK-014.
 
+**2026-11-25 update:** Demo mode was removed (ADR-027 in `DECISIONS.md`): DRP now always runs on SQL metadata + JWT, and the Demo-based auth suite and Playwright E2E were deleted, so TASK-014 must rebuild browser and negative-token coverage against SQL Server.
+
 ## 1. Milestones and quality gates
 
 | Milestone | Indicative weeks | Outcomes | Must-pass gate |
@@ -120,6 +122,13 @@ These waves can overlap if interfaces are stable. Do not parallelize high-risk c
 | TASK-024 | P0 | DE/UX | Procedure parameters chosen by report viewers ([TASK-024](TASK-024.md)) | M | TASK-023 | Architect + Backend + Frontend |
 | TASK-025 | P0 | BI/UX | Export dashboards to PDF (as on screen) and Excel (data), with parameters and filters ([TASK-025](TASK-025.md)) | M | TASK-008, TASK-020, TASK-024 | Backend + Frontend |
 | TASK-026 | P0 | Security/UX | DRP accounts, sign-in page and user administration; Open API for other systems (phase 2, done); SSO later ([TASK-026](TASK-026.md)) | L | TASK-004, TASK-008 | Architect + Backend + Frontend |
+| TASK-027 | P1 | Integration/Security | Secure embed links: short-lived embed token for one published report or dashboard, frameable `/embed/{id}` page, locked filters, Studio Embed action ([TASK-027](TASK-027.md), [ADR-028](adr/ADR-028-secure-embed-links.md) accepted 2026-11-25; implemented 2026-11-26, ready for review; SQL suite 373/373, independent review fixes in) | L | TASK-026, TASK-024, TASK-025 | Architect + Backend + Frontend |
+| TASK-028 | P1 | Integration/Security | Public links ("Publish to web"): link or iframe anyone can open, off by default, admin-only, revocable ([TASK-028](TASK-028.md), [ADR-029](adr/ADR-029-public-links.md); implemented 2026-11-26, ready for review, SQL suite 429/429) | L | TASK-027 | Architect + Backend + Frontend |
+| TASK-029 | P1 | DE/UX/Security | Data source management: edit a source (alias and target fixed, credential rotation), list table and detail tabs, 3-step register, per-source Use/Manage grants for users ([TASK-029](TASK-029.md), [ADR-031](adr/ADR-031-user-groups-roles-and-source-management.md) accepted 2026-11-27; implemented 2026-11-27, ready for review, SQL suite 479/479, browser check on dev data done) | L | TASK-021, TASK-026 | Architect + Backend + Frontend |
+| TASK-030 | P1 | Security/UX | User groups and four preset roles (Viewer, Report Creator, Data Engineer, Admin); group grants on datasets, reports, dashboards and data sources; effective-access views ([TASK-030](TASK-030.md), [ADR-031](adr/ADR-031-user-groups-roles-and-source-management.md); Ready for Review 2026-11-27, SQL suite 523/523, browser check on dev data done) | L | TASK-029 | Architect + Backend + Frontend |
+| TASK-031 | P0 | Security | Shared accounts: a workspace Admin can no longer reset the password, unlock or rename an account that is also enabled in another workspace (`account_shared`) ([TASK-031](TASK-031.md), [ADR-032](adr/ADR-032-multi-workspace-management.md) D4 accepted 2026-11-27; Ready for Review 2026-11-27, SQL suite 543/543, not checked in a browser) | S–M | TASK-026 | Backend + Frontend |
+| TASK-032 | P1 | Ops/Security/UX | Platform area: platform administrators create, rename and disable workspaces and manage their admins; add existing account; public links per workspace ([TASK-032](TASK-032.md), [ADR-032](adr/ADR-032-multi-workspace-management.md) accepted 2026-11-27; Ready for Review 2026-11-27, SQL suite 626/626, browser check and dev migration pending) | L | TASK-031 | Architect + Backend + Frontend |
+| TASK-033 | P2 | UX | UI language option: English and Vietnamese, home-grown i18n layer in the SDK, switcher in Studio, locale-aware numbers and dates ([TASK-033](TASK-033.md), [ADR-033](adr/ADR-033-ui-localization.md) accepted 2026-11-27; phases 1 and 2 Ready for Review 2026-11-28, verify exit 0 with check-i18n --strict, Vitest 314/314) | L | — | Frontend |
 | TASK-018 | P2 | Integration | Web Components / non-React adapters | L | TASK-013 | Frontend |
 
 ## 3. Sprint 0 (first 2 weeks) — actionable slice

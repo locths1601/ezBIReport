@@ -19,6 +19,20 @@
       ],
       "maxLength": 200,
       "pattern": "^env:DRP_IMPORT_[A-Z0-9_]{1,180}$"
+    },
+    "displayName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 100
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
     }
   },
   "required": [

@@ -1,4 +1,6 @@
 import { Children, forwardRef, isValidElement, useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import { useT } from '../i18n/core';
+import { commonMessages } from '../i18n/messages/common';
 import { DropdownMenu, Popover as RadixPopover, Select as RadixSelect, Switch as RadixSwitch, Tooltip as RadixTooltip } from 'radix-ui';
 
 /*
@@ -35,6 +37,7 @@ export interface SelectProps {
  * "add…" picker whose value never changes.
  */
 export function Select({ label, value, onChange, options, id, placeholder, disabled, size = 'md', className = '' }: SelectProps) {
+  const t = useT(commonMessages);
   const empty = options.find(option => option.value === '');
   return <RadixSelect.Root
     value={value}
@@ -42,7 +45,7 @@ export function Select({ label, value, onChange, options, id, placeholder, disab
     disabled={disabled}
   >
     <RadixSelect.Trigger id={id} aria-label={label} data-value={value} className={`drp-ui-select drp-ui-select-${size} ${className}`}>
-      <RadixSelect.Value placeholder={placeholder ?? empty?.label ?? 'Choose…'} />
+      <RadixSelect.Value placeholder={placeholder ?? empty?.label ?? t('choose')} />
       <RadixSelect.Icon className="drp-ui-select-icon"><Chevron /></RadixSelect.Icon>
     </RadixSelect.Trigger>
     <RadixSelect.Portal>
@@ -95,13 +98,14 @@ export function OptionSelect({ value, onChange, children, id, className = '', di
 export interface MenuItem { id: string; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
 
 /** A "More options" menu button. */
-export function Menu({ label, items, trigger = '⋯', align = 'end' }: { label: string; items: MenuItem[]; trigger?: ReactNode; align?: 'start' | 'end' }) {
+export function Menu({ label, items, trigger = '⋯', align = 'end', menuLabel }: { label: string; items: MenuItem[]; trigger?: ReactNode; align?: 'start' | 'end'; /** Name of the open list; defaults to the trigger label. */ menuLabel?: string }) {
+  const t = useT(commonMessages);
   return <DropdownMenu.Root modal={false}>
     <DropdownMenu.Trigger asChild>
-      <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={label} title="More options" onClick={event => event.stopPropagation()}>{trigger}</button>
+      <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={label} title={t('moreOptions')} onClick={event => event.stopPropagation()}>{trigger}</button>
     </DropdownMenu.Trigger>
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu" align={align} sideOffset={4} collisionPadding={8} aria-label={label.replace(/^More options for /, 'Options for ')} onClick={event => event.stopPropagation()}>
+      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu" align={align} sideOffset={4} collisionPadding={8} aria-label={menuLabel ?? label.replace(/^More options for /, 'Options for ')} onClick={event => event.stopPropagation()}>
         {items.map(item => <DropdownMenu.Item
           key={item.id}
           className={`drp-ui-item${item.danger ? ' drp-ui-item-danger' : ''}`}
@@ -111,6 +115,55 @@ export function Menu({ label, items, trigger = '⋯', align = 'end' }: { label: 
           <span>{item.label}</span>
           {item.shortcut && <kbd>{item.shortcut}</kbd>}
         </DropdownMenu.Item>)}
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>;
+}
+
+// ─── Multi-select ───────────────────────────────────────────────────────────
+
+export interface MultiSelectProps {
+  /** Accessible name of the trigger and the list. */
+  label: string;
+  value: string[];
+  onChange: (value: string[]) => void;
+  options: SelectOption[];
+  /** Shown when nothing is chosen. */
+  placeholder?: string;
+  disabled?: boolean;
+  size?: 'sm' | 'md';
+  className?: string;
+}
+
+/**
+ * A dropdown of checkbox items for choosing several values. The list stays open while the
+ * person ticks items; the trigger summarises the choice in option order.
+ */
+export function MultiSelect({ label, value, onChange, options, placeholder, disabled, size = 'md', className = '' }: MultiSelectProps) {
+  const t = useT(commonMessages);
+  const chosen = options.filter(option => value.includes(option.value));
+  const summary = chosen.map(option => option.label).join(', ');
+  const toggle = (option: string, on: boolean) => onChange(options.map(item => item.value).filter(item => item === option ? on : value.includes(item)));
+  return <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Trigger asChild disabled={disabled}>
+      <button type="button" aria-label={label} title={summary || undefined} data-value={value.join(',')} className={`drp-ui-select drp-ui-select-${size} drp-ui-multiselect ${className}`} {...(chosen.length ? {} : { 'data-placeholder': '' })}>
+        <span>{summary || (placeholder ?? t('none'))}</span>
+        <span className="drp-ui-select-icon"><Chevron /></span>
+      </button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
+        {options.map(option => <DropdownMenu.CheckboxItem
+          key={option.value}
+          className="drp-ui-item drp-ui-check-item"
+          checked={value.includes(option.value)}
+          disabled={option.disabled}
+          onCheckedChange={on => toggle(option.value, on === true)}
+          onSelect={event => event.preventDefault()}
+        >
+          <span className="drp-ui-checkbox" aria-hidden="true"><DropdownMenu.ItemIndicator><Check /></DropdownMenu.ItemIndicator></span>
+          <span>{option.label}</span>
+        </DropdownMenu.CheckboxItem>)}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
   </DropdownMenu.Root>;

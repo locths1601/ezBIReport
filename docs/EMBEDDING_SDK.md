@@ -76,8 +76,8 @@ Notes on current behaviour:
   - `ResultVisual` also accepts these props: `query`, `encoding` (dashboard v2 field wells), `view` (`'visual' | 'table'`), `height`, `columnLabels` and `onSelectValues` (slicer selection).
   - `DashboardViewer` and `ReportViewer` render dashboard definitions v1 and v2 ([ADR-018](adr/ADR-018-dashboard-v2-contract.md)); Studio saves v2.
 - **Controls** (since 2026-11-19, [ADR-020](adr/ADR-020-ui-primitives-and-theme.md)): dropdowns, menus, popovers, switches and tooltips use Radix UI primitives with the DRP theme. Popups render in a portal at the end of `document.body` with the `drp` class and `z-index` 2000, so they appear above host content and the editor's full-screen mode. Theme colours are CSS variables on `.drp` (`--drp-accent`, `--drp-line`, `--drp-ink`, …) that hosts can override.
-- `DatasetManager` returns a "not available" state in Demo mode (the admin API returns 501 there). It accepts `initialApprovedViewId` to start a draft from a chosen view.
-- `DataSourceManager` (since 2026-11-19, [ADR-021](adr/ADR-021-data-source-catalog-ui.md)) lists the tenant's data sources, their approved views and the datasets on each view, tests connections, enables or disables them, registers connections by alias and an operator-assigned credential reference, and approves views, tables or stored procedures (with fixed parameter values; [ADR-023](adr/ADR-023-source-object-types.md)). `onCreateDataset(approvedViewId)` lets the host open `DatasetManager` with that view. In Demo mode it shows the read-only fixture source and explains that changes need a SQL-backed workspace.
+- `DatasetManager` accepts `initialApprovedViewId` to start a draft from a chosen view.
+- `DataSourceManager` (since 2026-11-19, [ADR-021](adr/ADR-021-data-source-catalog-ui.md)) lists the tenant's data sources, their approved views and the datasets on each view, tests connections, enables or disables them, registers connections by alias and an operator-assigned credential reference, and approves views, tables or stored procedures (with fixed parameter values; [ADR-023](adr/ADR-023-source-object-types.md)). `onCreateDataset(approvedViewId)` lets the host open `DatasetManager` with that view.
 - `ReportingProvider` (with an existing `ReportingClient`) and `useReportingClient()` are also exported.
 
 ---
@@ -119,7 +119,36 @@ The font is set on the same selector. There are no separate hover, surface or ra
 
 ---
 
-## 5. Embedded Authoring Roadmap
+## 5. Embed links without React (ADR-028)
+
+Hosts that can only place a URL or an `<iframe>` use embed links instead of the SDK:
+
+1. The host's **server** gets an API client token (`client_credentials`, scopes `embed:issue artifacts:read
+   artifacts:execute datasets:read` and `export` for export links) and calls `POST /v1/embed/tokens` for one published report or
+   dashboard, optionally with `lockedFilters` such as the viewer's department. The token lasts 2 hours by default,
+   12 at most.
+2. The host page shows `<iframe src="https://drp.example.com/embed/{id}#token=…" referrerpolicy="no-referrer">`.
+   The token stays in the fragment (never sent to a server, never logged), is removed from the address bar once read and
+   is kept in memory only.
+3. The DRP operator lists the host's origin in `Embed:AllowedFrameAncestors`; other sites cannot frame the page.
+
+The same embed token also works as the `getAccessToken` result of `ReportingClient` in a React host, with the same locks.
+`<EmbeddedReport>` is the page content; `<ReportViewer>` takes `allowExport`, `lockedFields` and `lockedParameters`
+for display, while the server enforces them. Studio shows the instructions under **Embed…** on a published report.
+
+**Host responsibilities:** mint tokens only for viewers your own site has signed in; show the iframe on HTTPS pages (on
+`http://` the token and its export right can be read on the network); send `"allowExport": false` when viewers should
+not download data.
+
+**HTTP host sites** (ADR-028, ADR-030 addendum): both the iframe and the React SDK work on `http://` pages. The operator
+lists the exact origin (`http://portal.partner.local:8080`) in `Embed:AllowedFrameAncestors` and, for the SDK without a
+proxy, in `CorsSettings:AllowedOrigins`. On such pages keep token lifetimes short, turn export off where it is not
+needed and move to HTTPS when possible. The iframe and API URLs stay on DRP's own base URL (normally `https://`); an
+`https://` host page cannot load an `http://` DRP URL (mixed content).
+
+---
+
+## 6. Embedded Authoring Roadmap
 
 1. **Phase 1 (implemented, in review):** viewer embedding for reports and dashboards with cross-filtering, host deep linking and dynamic token callbacks (TASK-011..013).
 2. **Phase 2 (partly implemented):** embedded Studio and Dataset Manager with optimistic concurrency saves. Opening a specific artifact or dataset through designer props is not implemented.

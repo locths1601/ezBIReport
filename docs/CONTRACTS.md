@@ -28,7 +28,7 @@ Eight additive schemas: `admin-data-source-summary`, `admin-data-source-details`
 - Routes: GET/POST `/v1/admin/sources`, GET/PUT `/v1/admin/sources/{alias}`, POST `/{alias}/test`, GET `/{alias}/view-candidates`, POST `/{alias}/views`, GET `/v1/admin/source-secrets`.
 - `admin-register-data-source` accepts only `alias` (`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`), `secretReference` (`env:DRP_SOURCE_*`) and optional `importSecretReference` (`env:DRP_IMPORT_*`). Server and database names are never client input; the server reads them from the referenced connection.
 - Responses never contain secret values, connection strings or secret reference names, except `admin-source-secret-reference`, which lists the names the operator assigned to the caller's tenant.
-- In the Development demo the read routes serve the fixture source; write routes and `/source-secrets` return 501.
+- `admin-data-source-summary` `kind` is only `sqlServer` and `credential` is `configured` or `missing`. The former `developmentFixture` kind and `notRequired` credential were removed with Demo mode (ADR-027, 2026-11-25); every admin route always exists and never returns 501 `capability_unavailable`.
 - **ADR-023 (additive):**
   - `admin-view-candidate` requires `objectType` (`view`, `table` or `procedure`). For procedures it also has `parameters` (`name` such as `@FromDate`, `dataType`).
   - `admin-register-view` accepts an optional `objectType` (default `view`) and `parameters` (`name`, `value` as text, at most 20).
@@ -72,10 +72,83 @@ The 50-character semantic limit leaves space for generated aggregate aliases
 within the existing Query DSL limit. No physical identifier, client data type,
 SQL, tenant selector or connection string is accepted.
 
+Column cap (2026-12-02, owner request, relaxing only): a source object, a captured
+procedure result, `dataset.v1.fields`, `admin-draft-write.v1.fields` and
+`admin-approved-view-details.v1.fields` accept up to 200 entries (was 100). The
+server constant is `SqlDatasetSchemaInspector.MaxColumns`; payloads valid before stay valid.
+
 Examples now cover all eight admin contracts and are roundtripped by C# and
 validated by JSON Schema. Draft/Validated/Published are admin dataset states;
 validation failure is a structured error, without falsely persisting a successful
 state. Archived datasets/access-provisioning APIs are separate backlog work.
+
+## Embed links (ADR-028, TASK-027)
+
+Additive. New schemas `embed-token-request.v1` (artifact, up to 10 `eq`/`in` locked filters, up to 20 locked parameters,
+`allowExport` default true, `lifetimeMinutes` 5–720 default 120, `viewerLabel`), `embed-token-response.v1`
+(`embedToken`, `tokenType`, `expiresAt`, `embedUrl` = `/embed/{id}`, `allowExport`) and `embed-settings.v1`
+(`enabled`, `allowedOrigins`, default and maximum lifetime). Routes: `POST /v1/embed/tokens` (API clients with
+`embed:issue`, `artifacts:read`, `artifacts:execute`, `datasets:read`, plus `export` for export links) and `GET /v1/embed/settings`
+(people only). The API client scope enum and the OAuth `scope` pattern gain `embed:issue` (admin API client schemas
+`maxItems` 5 → 6). No request carries a tenant, app or token. New error codes: `embed_scope`, `embed_disabled`,
+`embed_version_changed`, `embed_filter_locked`, `embed_filter_invalid`, `embed_parameter_invalid`,
+`embed_export_not_granted`, `embed_token_too_large`, `embed_parameter_locked`, `embed_client_expiring`. Mirrors: C# `IdentityModels.cs`, TS `identity.ts`,
+`ReportingClient.getDataset` / `getEmbedSettings`, examples `embed-*.json`, `test_embed_contracts` and the C# parity checks.
+
+## Public links (ADR-029, TASK-028)
+
+Additive. Schemas `admin-public-link.v1` (never the secret), `admin-create-public-link.v1` (artifact, optional title,
+`allowExport` default false, expiry, locks), `admin-created-public-link.v1` (link + `url` `/p/drpl_…`, returned once),
+`public-session-request.v1` (`secret`) and `public-session.v1` (15-minute `embedToken`, `artifactId`, `title`);
+`embed-settings.v1` gains required `publicLinksEnabled`. Routes `GET/POST /v1/admin/public-links`,
+`POST /v1/admin/public-links/{id}/revoke` and anonymous `POST /v1/public/session`. New error codes
+`public_link_unavailable`, `public_link_limit_reached`. Mirrors: C# `IdentityModels.cs`, TS `identity.ts`,
+`ReportingClient.listPublicLinks/createPublicLink/revokePublicLink`, `openPublicSession`, examples, `test_public_link_contracts`.
+
+## Data source management (ADR-031, TASK-029)
+
+Additive. `admin-data-source-summary.v1` gains required `displayName`, `description`, `lastTest` (`{status, testedAt}`
+or null) and `yourAccess` (`use` | `manage` | `all`). `admin-update-data-source.v1` keeps `enabled` and adds optional
+`displayName`, `description` (empty string clears), `secretReference`, `importSecretReference`; at least one field;
+never an alias, server or database. `admin-register-data-source.v1` adds optional `displayName` and `description`.
+New: `admin-data-source-access.v1` (`grants` with `access` `use` | `manage`, `allSources`, `candidates`; people are
+DRP users of the workspace), `admin-data-source-access-write.v1` (replaces the list, ≤ 500, each user once) and
+`admin-data-source-activity.v1` (≤ 100 entries, action, actor display name, field-name detail; never secret values).
+Routes: `PUT /v1/admin/sources/{alias}` now edits; `GET`/`PUT /v1/admin/sources/{alias}/access` ("All data sources"
+only); `GET /v1/admin/sources/{alias}/activity` (Manage). New error code `source_target_changed` (409). Mirrors: C#
+`AdminModels.cs`, TS `admin.ts`, `ReportingClient.updateDataSource/getDataSourceAccess/setDataSourceAccess/
+listDataSourceActivity`, examples, `test_data_source_edit_access_and_activity`.
+
+## Groups and preset roles (ADR-031, TASK-030)
+
+Additive. Roles are `viewer`, `reportCreator`, `dataEngineer`, `admin`. `admin-user.v1` gains required `role` (a
+preset or `custom` for older flag combinations), `groups` (`id`, `name`, `role`, `enabled`) and read-only `effective`
+(`isAdmin`, `canCreateReports`, `author`, `datasets`, `artifacts`: own ∪ enabled groups). `admin-update-user.v1`
+accepts optional `role`, which sets the flags from the preset (`author.manageSources` kept for `dataEngineer`).
+New `admin-group.v1` (`id`, `name`, `description`, `role`, `enabled`, `members`, `datasets`, `artifacts`, `sources`)
+and `admin-group-write.v1` (`memberIds` of DRP users, grants, `sources` with `use` | `manage`).
+`admin-access-catalog.v1` gains `sources` (`alias`, `name`); `admin-data-source-access.v1` gains read-only `groups`.
+Routes `GET`/`POST /v1/admin/groups`, `PUT`/`DELETE /v1/admin/groups/{id}` (administrators, people only).
+Error codes `group_name_taken`, `group_limit_reached`; `cannot_lock_out_self` now also covers groups.
+Mirrors: C# `IdentityModels.cs`, `AdminModels.cs`, TS `identity.ts`, `admin.ts`, `ReportingClient.listGroups/
+createGroup/updateGroup/deleteGroup` and `updateUser` (`role`), examples, `test_groups_and_roles`.
+
+## Shared accounts (ADR-032 D4, TASK-031)
+
+- `admin-user.v1`: new required `accountShared` (boolean). It is true when the account also has an enabled membership in another tenant/app. Which workspace is never disclosed.
+- `PUT /v1/admin/users/{id}`, `POST …/reset-password` and `POST …/unlock` return 409 `account_shared` for such an account when the call would change its password, lock, display name or e-mail. Role, groups, grants and "enabled in this workspace" still work.
+- The operator resets any account with `Reporting.Migrations reset-password <loginName>`.
+
+## Platform administration (ADR-032, TASK-032)
+
+- **Session:** `auth-session.v1` gains required `isPlatformAdmin`. `POST /v1/auth/platform-token` → `auth-platform-token.v1` (no workspace).
+- **Platform routes (tag `platform`):**
+  - `platform-workspace-list.v1` / `platform-workspace.v1`, which carry counts only;
+  - `platform-create-workspace.v1` → `platform-created-workspace.v1` (temporary password once, only for a new account);
+  - `platform-update-workspace.v1`, `platform-workspace-admin.v1`, `platform-account.v1` and `platform-update-account.v1`.
+- **Exact login name:** `login-name-request.v1` is used for adding an administrator or an existing account, and for looking up an account.
+- **Existing accounts:** `POST /v1/admin/users/existing` adds an existing account to the caller's workspace.
+- **Rules:** additive changes only. Requests reject unknown fields, so a tenant, connection string or password cannot be sent.
 
 ## Verification
 

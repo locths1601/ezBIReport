@@ -1,0 +1,5 @@
+{
+  "tenantName": "Acme Corporation",
+  "enabled": true,
+  "publicLinksEnabled": false
+}

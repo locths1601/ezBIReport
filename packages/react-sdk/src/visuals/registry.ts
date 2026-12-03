@@ -2,6 +2,21 @@ import type {
   Aggregation, ArtifactDefinition, DashboardVisualType, DashboardWidget, DataType, DatasetDefinition, DatasetField, QueryMeasure, QueryRequest,
   QueryResult, WidgetEncoding,
 } from '@drp/contracts';
+import { translate, type DrpLocale, type MessageKey } from '../i18n/core';
+import { derivedMessages } from '../i18n/messages/derived';
+import { visualsMessages } from '../i18n/messages/visuals';
+
+/**
+ * Derived display text (measure names, titles a visual falls back to, hints) follows the UI
+ * language (ADR-033 phase 2). It is never stored: an author's own title wins, and only the
+ * fallback is translated. Every entry point defaults to English, so callers that pass no
+ * locale behave exactly as before.
+ */
+const say = (locale: DrpLocale, key: MessageKey<typeof derivedMessages.en>, params?: Record<string, string | number>) =>
+  translate(derivedMessages, locale, key, params);
+/** The visual type's name in this language; `visual-text.ts` guarantees English matches the registry. */
+const typeLabel = (locale: DrpLocale, type: VisualType) =>
+  translate(visualsMessages, locale, `visual.${type}.label` as 'visual.table.label');
 
 /**
  * Visual registry for dashboard widgets (dashboard v2, ADR-018).
@@ -501,56 +516,60 @@ function fieldLabel(dataset: LabelSource, id: string): string {
   return dataset?.fields.find(field => field.id === id)?.label ?? id;
 }
 
-export function measureLabel(measure: QueryMeasure, dataset: LabelSource): string {
+export function measureLabel(measure: QueryMeasure, dataset: LabelSource, locale: DrpLocale = 'en'): string {
   const label = fieldLabel(dataset, measure.field);
   switch (measure.aggregation) {
-    case 'avg': return `Average ${label}`;
-    case 'count': return `Count of ${label}`;
-    case 'countDistinct': return `Distinct count of ${label}`;
-    case 'min': return `Minimum ${label}`;
-    case 'max': return `Maximum ${label}`;
+    case 'avg': return say(locale, 'measure.avg', { label });
+    case 'count': return say(locale, 'measure.count', { label });
+    case 'countDistinct': return say(locale, 'measure.countDistinct', { label });
+    case 'min': return say(locale, 'measure.min', { label });
+    case 'max': return say(locale, 'measure.max', { label });
     default: return label;
   }
 }
 
-function joinLabels(labels: string[], limit = 2): string {
-  if (labels.length <= limit) return labels.join(' and ');
-  return `${labels.slice(0, limit).join(', ')} and ${labels.length - limit} more`;
+function joinLabels(labels: string[], limit = 2, locale: DrpLocale = 'en'): string {
+  if (labels.length <= limit) return labels.join(say(locale, 'join.and'));
+  return say(locale, 'join.more', { shown: labels.slice(0, limit).join(', '), count: labels.length - limit });
 }
 
 /** The author's title, or a readable one derived from the bound fields, such as "Revenue by Region". */
-export function visualTitle(spec: VisualSpec, dataset?: LabelSource, result?: QueryResult): string {
+export function visualTitle(spec: VisualSpec, dataset?: LabelSource, result?: QueryResult, locale: DrpLocale = 'en'): string {
   if (spec.title?.trim()) return spec.title.trim();
-  return derivedTitle(spec, dataset, result);
+  return derivedTitle(spec, dataset, result, locale);
 }
 
-export function derivedTitle(spec: VisualSpec, dataset?: LabelSource, result?: QueryResult): string {
+export function derivedTitle(spec: VisualSpec, dataset?: LabelSource, result?: QueryResult, locale: DrpLocale = 'en'): string {
   const definition = getVisual(spec.type);
+  const typeName = () => typeLabel(locale, spec.type) || definition.label;
   const encoding = encodingOf(spec);
   const columnLabel = (id: string) => result?.columns.find(column => column.id === id)?.label;
   const dimensionLabel = (id: string) => dataset ? fieldLabel(dataset, id) : columnLabel(id) ?? id;
   const valueLabel = (id: string) => {
     const measure = spec.query.measures.find(item => measureOutputId(item) === id);
-    return measure ? (dataset ? measureLabel(measure, dataset) : columnLabel(id) ?? measure.field) : id;
+    return measure ? (dataset ? measureLabel(measure, dataset, locale) : columnLabel(id) ?? measure.field) : id;
   };
   const categories = listOf(encoding, 'category').map(dimensionLabel);
   const series = listOf(encoding, 'series').map(dimensionLabel);
   const shown = [...listOf(encoding, 'values'), ...listOf(encoding, 'secondaryValues')].map(valueLabel);
-  if (spec.type === 'slicer') return categories[0] ?? definition.label;
-  if (spec.type === 'table') return joinLabels([...categories, ...shown], 3) || definition.label;
-  if (spec.type === 'scatter' && shown.length === 2) return `${shown[1]} vs ${shown[0]}${categories[0] ? ` by ${categories[0]}` : ''}`;
-  if (!shown.length) return definition.label;
+  if (spec.type === 'slicer') return categories[0] ?? typeName();
+  if (spec.type === 'table') return joinLabels([...categories, ...shown], 3, locale) || typeName();
+  if (spec.type === 'scatter' && shown.length === 2) {
+    const pair = say(locale, 'title.versus', { y: shown[1]!, x: shown[0]! });
+    return categories[0] ? say(locale, 'title.by', { what: pair, by: categories[0] }) : pair;
+  }
+  if (!shown.length) return typeName();
   const by = [...categories.slice(0, 1), ...series];
-  return by.length ? `${joinLabels(shown)} by ${by.join(' and ')}` : joinLabels(shown);
+  return by.length ? say(locale, 'title.by', { what: joinLabels(shown, 2, locale), by: by.join(say(locale, 'join.and')) }) : joinLabels(shown, 2, locale);
 }
 
 /** Output column id → dataset label, so charts say "Revenue" rather than the server's column label. */
-export function columnLabelsFor(query: QueryRequest, dataset: LabelSource, widget?: Pick<VisualSpec, 'type' | 'title'>): Record<string, string> | undefined {
+export function columnLabelsFor(query: QueryRequest, dataset: LabelSource, widget?: Pick<VisualSpec, 'type' | 'title'>, locale: DrpLocale = 'en'): Record<string, string> | undefined {
   if (!dataset) return undefined;
   // Every field's label, so captions such as "Filtered by Department" read well even when the visual does not show that field.
   const labels: Record<string, string> = Object.fromEntries(dataset.fields.map(field => [field.id, field.label]));
   for (const id of query.dimensions) labels[id] = fieldLabel(dataset, id);
-  for (const measure of query.measures) if (!isHelperMeasure(measure)) labels[measureOutputId(measure)] = measureLabel(measure, dataset);
+  for (const measure of query.measures) if (!isHelperMeasure(measure)) labels[measureOutputId(measure)] = measureLabel(measure, dataset, locale);
   // A single-number card the author named reads its own name, not "Count of Employee ID" under it.
   const shown = query.measures.filter(measure => !isHelperMeasure(measure));
   if (widget?.title?.trim() && (widget.type === 'kpi' || widget.type === 'gauge') && shown.length === 1) labels[measureOutputId(shown[0]!)] = widget.title.trim();
@@ -559,20 +578,21 @@ export function columnLabelsFor(query: QueryRequest, dataset: LabelSource, widge
 
 export interface VisualHint { id: string; message: string; suggest?: VisualType }
 
-export function visualHints(spec: VisualSpec, dataset: DatasetDefinition | undefined, result?: QueryResult | null): VisualHint[] {
+export function visualHints(spec: VisualSpec, dataset: DatasetDefinition | undefined, result?: QueryResult | null, locale: DrpLocale = 'en'): VisualHint[] {
   const hints: VisualHint[] = [];
   const encoding = encodingOf(spec);
   const axisId = listOf(encoding, 'category')[0];
   const axisField = axisId ? dataset?.fields.find(field => field.id === axisId) : undefined;
   const type = spec.type;
-  if ((type === 'bar' || type === 'column') && axisField?.dataType === 'date') hints.push({ id: 'bar-date', message: 'Dates usually read better as a line chart.', suggest: 'line' });
-  if ((type === 'line' || type === 'area') && axisField && axisField.dataType !== 'date') hints.push({ id: 'line-category', message: `${axisField.label} is not a date. A bar chart compares categories more clearly.`, suggest: 'bar' });
-  if ((type === 'pie' || type === 'donut') && result && result.rows.length > 8) hints.push({ id: 'pie-slices', message: `${result.rows.length} slices are hard to compare. A bar chart is easier to read.`, suggest: 'bar' });
-  if ((type === 'kpi' || type === 'gauge' || type === 'card') && result && result.rows.length > 1) hints.push({ id: 'kpi-rows', message: 'This card shows the first row only. Remove category fields to show the overall total.' });
-  if (result?.hasMore) hints.push({ id: 'row-limit', message: `Only the first ${result.rows.length} rows are shown because of the row limit.` });
+  if ((type === 'bar' || type === 'column') && axisField?.dataType === 'date') hints.push({ id: 'bar-date', message: say(locale, 'hint.barDate'), suggest: 'line' });
+  if ((type === 'line' || type === 'area') && axisField && axisField.dataType !== 'date') hints.push({ id: 'line-category', message: say(locale, 'hint.lineCategory', { field: axisField.label }), suggest: 'bar' });
+  if ((type === 'pie' || type === 'donut') && result && result.rows.length > 8) hints.push({ id: 'pie-slices', message: say(locale, 'hint.pieSlices', { count: result.rows.length }), suggest: 'bar' });
+  if ((type === 'kpi' || type === 'gauge' || type === 'card') && result && result.rows.length > 1) hints.push({ id: 'kpi-rows', message: say(locale, 'hint.kpiRows') });
+  if (result?.hasMore) hints.push({ id: 'row-limit', message: say(locale, 'hint.rowLimit', { count: result.rows.length }) });
   for (const item of unusedFields(spec)) {
-    const label = item.measure ? measureLabel(item.measure, dataset) : fieldLabel(dataset, item.fieldId);
-    hints.push({ id: `unused-${item.key}`, message: `${label} is not shown in a ${getVisual(type).label}. Remove it, or switch to a table to see every field.`, suggest: 'table' });
+    const label = item.measure ? measureLabel(item.measure, dataset, locale) : fieldLabel(dataset, item.fieldId);
+    const visual = typeLabel(locale, type) || getVisual(type).label;
+    hints.push({ id: `unused-${item.key}`, message: say(locale, 'hint.unused', { label, visual }), suggest: 'table' });
   }
   return hints;
 }

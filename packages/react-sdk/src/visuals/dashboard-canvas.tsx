@@ -1,8 +1,11 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { DashboardWidget } from '@drp/contracts';
 import { GRID_COLUMNS, GRID_GAP, ROW_HEIGHT, describeLayout, gridItemStyle, moveWidgetTo, resizeWidgetTo } from './layout';
+import { useT } from '../i18n/core';
+import { dashboardCanvasMessages } from '../i18n/messages/dashboardCanvas';
 
 type DragMode = 'move' | 'resize';
+type Verb = 'moved' | 'resized';
 interface DragState { id: string; mode: DragMode; startX: number; startY: number; base: DashboardWidget[] }
 
 export interface CanvasHandles {
@@ -39,6 +42,7 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
   const [preview, setPreview] = useState<DashboardWidget[] | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const t = useT(dashboardCanvasMessages);
   const shown = preview ?? widgets;
 
   function steps() {
@@ -57,12 +61,12 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
       : resizeWidgetTo(state.base, state.id, origin.w + dx, origin.h + dy);
   }
 
-  function announce(next: DashboardWidget[], id: string, verb: string) {
+  function announce(next: DashboardWidget[], id: string, verb: Verb) {
     const widget = next.find(item => item.id === id);
-    if (widget) setAnnouncement(`${verb} ${titleOf(widget)}: ${describeLayout(widget.layout)}.`);
+    if (widget) setAnnouncement(t(verb, { title: titleOf(widget), layout: describeLayout(widget.layout) }));
   }
 
-  function commit(next: DashboardWidget[], id: string, verb: string) {
+  function commit(next: DashboardWidget[], id: string, verb: Verb) {
     if (!sameLayout(next, widgets)) onCommit(next);
     announce(next, id, verb);
   }
@@ -90,7 +94,7 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
     setDraggingId(null);
     setPreview(null);
     event.currentTarget.releasePointerCapture?.(event.pointerId);
-    if (!cancel) commit(layoutFor(state, event.clientX, event.clientY), state.id, state.mode === 'move' ? 'Moved' : 'Resized');
+    if (!cancel) commit(layoutFor(state, event.clientX, event.clientY), state.id, state.mode === 'move' ? 'moved' : 'resized');
   }
 
   function onHandleKeyDown(event: KeyboardEvent<HTMLElement>, widget: DashboardWidget) {
@@ -108,7 +112,7 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
     const next = event.shiftKey
       ? resizeWidgetTo(widgets, widget.id, w + delta[0], h + delta[1])
       : moveWidgetTo(widgets, widget.id, x + delta[0], y + delta[1]);
-    commit(next, widget.id, event.shiftKey ? 'Resized' : 'Moved');
+    commit(next, widget.id, event.shiftKey ? 'resized' : 'moved');
   }
 
   return <div className="drp-bi-grid-wrap">
@@ -119,9 +123,9 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
         const moveHandle = <button
           type="button"
           className="drp-bi-move-handle"
-          aria-label={`Move ${title}`}
+          aria-label={t('moveNamed', { title })}
           aria-describedby="drp-bi-move-help"
-          title="Drag to move. Arrow keys move, Shift+arrow keys resize."
+          title={t('moveHint')}
           disabled={disabled}
           onPointerDown={event => startDrag(event, widget.id, 'move')}
           onPointerMove={moveDrag}
@@ -133,7 +137,7 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
         const resizeHandle = <span
           className="drp-bi-resize-handle"
           aria-hidden="true"
-          title="Drag to resize"
+          title={t('resizeHint')}
           onPointerDown={event => startDrag(event, widget.id, 'resize')}
           onPointerMove={moveDrag}
           onPointerUp={event => endDrag(event)}
@@ -144,7 +148,7 @@ export function DashboardCanvas({ widgets, disabled, titleOf, onCommit, renderWi
         </div>;
       })}
     </div>
-    <p id="drp-bi-move-help" className="drp-sr-only">Arrow keys move the visual by one grid cell. Shift with arrow keys changes its size.</p>
+    <p id="drp-bi-move-help" className="drp-sr-only">{t('keyboardHelp')}</p>
     <p className="drp-sr-only" role="status" aria-live="polite">{announcement}</p>
   </div>;
 }

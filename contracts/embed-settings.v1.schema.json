@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/embed-settings.v1.schema.json",
+  "description": "ADR-028: whether this server allows embedding, and which origins may frame /embed pages. Read by Studio's Embed action.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "allowedOrigins": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "string",
+        "pattern": "^https?://[^/?#\\s]+$",
+        "maxLength": 300
+      }
+    },
+    "defaultLifetimeMinutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 720
+    },
+    "maxLifetimeMinutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 720
+    },
+    "publicLinksEnabled": {
+      "type": "boolean",
+      "description": "ADR-029: whether this workspace may publish reports to the web."
+    }
+  },
+  "required": [
+    "enabled",
+    "allowedOrigins",
+    "defaultLifetimeMinutes",
+    "maxLifetimeMinutes",
+    "publicLinksEnabled"
+  ]
+}

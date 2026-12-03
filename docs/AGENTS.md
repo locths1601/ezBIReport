@@ -74,10 +74,8 @@ Role prompts in `.agents/roles/*.md`. A human maintainer approves security-sensi
 npm ci
 pwsh -NoProfile -File scripts/Verify.ps1   # contracts, .NET build + C# tests, typecheck, build, Vitest
 npm run test:contracts                     # Python JSON Schema / OpenAPI checks only
-npm run test:backend                       # backend smoke suite
-npm run test:auth                          # signed JWT tenant-isolation suite
-npm run test:sql                           # needs DRP_SQL_TEST_ADMIN_CONNECTION
-npm run test:e2e                           # Playwright; not part of Verify.ps1
+npm run test:backend                       # in-process backend smoke suite
+npm run test:sql                           # SQL + HTTP/auth/tenant-isolation suite; needs DRP_SQL_TEST_ADMIN_CONNECTION
 ```
 
 **Important:** commands above are reference commands, not proof that they currently pass. Consult `package.json` and code first. DB integration tests require configured ephemeral SQL Server test infrastructure.

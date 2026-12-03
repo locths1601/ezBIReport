@@ -49,7 +49,7 @@ In DRP, data sources are managed only on the server side, under tenant boundary 
 ### 2.2 Approved View Discovery Flow (implemented, TASK-005)
 1. **Provisioning (updated by [ADR-021](adr/ADR-021-data-source-catalog-ui.md), 2026-11-19):** the platform operator adds the connection to `connections.json` on the API server (one entry with name, tenant and connection strings; [ADR-022](adr/ADR-022-connections-file.md)), or places `DRP_SOURCE_*` / `DRP_IMPORT_*` variables and assigns them in `SourceSecrets:Assignments`. A Data Engineer with `CanManageSources` then registers the alias, tests the connection, enables or disables it and approves source objects on the **Data sources** screen: views, tables or stored procedures ([ADR-023](adr/ADR-023-source-object-types.md)). Only non-system objects that the reader login can already `SELECT` or `EXECUTE` are listed (names, column counts and parameter names). Stored procedures get fixed parameter values at approval. The operator still grants author permissions in `drp.DatasetAuthorPermissions`.
 2. **List approved views:** `GET /v1/admin/views`.
-3. **Inspect columns:** `GET /v1/admin/views/{id}` inspects the live view (`sys.views`, `sys.sql_modules`, `sys.columns`; it must be schema-bound, at most 100 columns).
+3. **Inspect columns:** `GET /v1/admin/views/{id}` inspects the live view (`sys.views`, `sys.sql_modules`, `sys.columns`; it must be schema-bound, at most 200 columns).
 4. **Preview:** after publishing, previews go through the normal Query DSL (`POST /v1/query`), bounded as in §1.
 
 ---

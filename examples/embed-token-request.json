@@ -1,0 +1,13 @@
+{
+  "artifactId": "7d1f6c1e-3a8b-4c2e-9f40-2b6a1c9e5d10",
+  "lockedFilters": [
+    {
+      "field": "department",
+      "op": "eq",
+      "value": "Finance"
+    }
+  ],
+  "allowExport": true,
+  "lifetimeMinutes": 120,
+  "viewerLabel": "HR portal"
+}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Popover as RadixPopover } from 'radix-ui';
+import { useT, type DrpLocale } from '../i18n/core';
+import { commonMessages } from '../i18n/messages/common';
 
 /**
  * A compact date input: type dd/mm/yyyy or pick from a month calendar. The value stays an ISO date
@@ -18,8 +20,11 @@ export interface DateFieldProps {
   'aria-label'?: string;
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const MONTHS: Record<DrpLocale, string[]> = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  vi: ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
+};
+const WEEKDAYS: Record<DrpLocale, string[]> = { en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], vi: ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] };
 
 const pad = (value: number) => String(value).padStart(2, '0');
 export const toIso = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
@@ -65,6 +70,8 @@ export function monthGrid(year: number, month: number): string[] {
 }
 
 export function DateField({ value, onChange, id, disabled, min, max, size = 'md', className = '', 'aria-label': ariaLabel }: DateFieldProps) {
+  const t = useT(commonMessages);
+  const months = MONTHS[t.locale];
   const [text, setText] = useState(formatDate(value));
   const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState(false);
@@ -106,29 +113,29 @@ export function DateField({ value, onChange, id, disabled, min, max, size = 'md'
   }
 
   return <div className={`drp-date-field drp-date-field-${size}${invalid ? ' drp-date-field-invalid' : ''}${disabled ? ' drp-date-field-disabled' : ''} ${className}`}>
-    <input id={id} className="drp-date-field-input" type="text" inputMode="numeric" autoComplete="off" placeholder="dd/mm/yyyy" maxLength={10}
+    <input id={id} className="drp-date-field-input" type="text" inputMode="numeric" autoComplete="off" placeholder={t('date.placeholder')} maxLength={10}
       disabled={disabled} aria-label={ariaLabel} aria-invalid={invalid || undefined} value={text}
       onChange={event => { setText(event.target.value); setInvalid(false); }}
       onBlur={event => commit(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter') { commit(event.currentTarget.value); } else if (event.key === 'ArrowDown' && event.altKey) { event.preventDefault(); setOpen(true); } }} />
     <RadixPopover.Root open={open} onOpenChange={setOpen}>
       <RadixPopover.Trigger asChild>
-        <button type="button" className="drp-date-field-button" disabled={disabled} aria-label={`Choose date${ariaLabel ? ` for ${ariaLabel}` : ''}`} title="Open calendar">
+        <button type="button" className="drp-date-field-button" disabled={disabled} aria-label={ariaLabel ? t('date.chooseFor', { label: ariaLabel }) : t('date.choose')} title={t('date.openCalendar')}>
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M2 7h12M5.5 2v3M10.5 2v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
         </button>
       </RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content className="drp drp-ui-popup drp-date-popover" align="end" sideOffset={6} collisionPadding={8} aria-label="Calendar"
+        <RadixPopover.Content className="drp drp-ui-popup drp-date-popover" align="end" sideOffset={6} collisionPadding={8} aria-label={t('date.calendar')}
           onOpenAutoFocus={event => event.preventDefault()}>
           <div className="drp-date-popover-header">
-            <button type="button" className="drp-date-nav" aria-label="Previous year" onClick={() => setFocused(addMonths(focused, -12))}>«</button>
-            <button type="button" className="drp-date-nav" aria-label="Previous month" onClick={() => setFocused(addMonths(focused, -1))}>‹</button>
-            <strong aria-live="polite">{MONTHS[month]} {year}</strong>
-            <button type="button" className="drp-date-nav" aria-label="Next month" onClick={() => setFocused(addMonths(focused, 1))}>›</button>
-            <button type="button" className="drp-date-nav" aria-label="Next year" onClick={() => setFocused(addMonths(focused, 12))}>»</button>
+            <button type="button" className="drp-date-nav" aria-label={t('date.previousYear')} onClick={() => setFocused(addMonths(focused, -12))}>«</button>
+            <button type="button" className="drp-date-nav" aria-label={t('date.previousMonth')} onClick={() => setFocused(addMonths(focused, -1))}>‹</button>
+            <strong aria-live="polite">{months[month]} {year}</strong>
+            <button type="button" className="drp-date-nav" aria-label={t('date.nextMonth')} onClick={() => setFocused(addMonths(focused, 1))}>›</button>
+            <button type="button" className="drp-date-nav" aria-label={t('date.nextYear')} onClick={() => setFocused(addMonths(focused, 12))}>»</button>
           </div>
-          <div className="drp-date-grid" role="grid" aria-label={`${MONTHS[month]} ${year}`} ref={grid} onKeyDown={onGridKey}>
-            {WEEKDAYS.map(day => <span key={day} className="drp-date-weekday" role="columnheader">{day}</span>)}
+          <div className="drp-date-grid" role="grid" aria-label={`${months[month]} ${year}`} ref={grid} onKeyDown={onGridKey}>
+            {WEEKDAYS[t.locale].map(day => <span key={day} className="drp-date-weekday" role="columnheader">{day}</span>)}
             {days.map(iso => {
               const outside = parts(iso).month !== month;
               const blocked = outOfRange(iso);
@@ -139,8 +146,8 @@ export function DateField({ value, onChange, id, disabled, min, max, size = 'md'
             })}
           </div>
           <div className="drp-date-popover-footer">
-            <button type="button" className="drp-button drp-button-small" disabled={outOfRange(today)} onClick={() => choose(today)}>Today</button>
-            {value && <button type="button" className="drp-button drp-button-small drp-button-ghost" onClick={() => { onChange(''); setText(''); setOpen(false); }}>Clear</button>}
+            <button type="button" className="drp-button drp-button-small" disabled={outOfRange(today)} onClick={() => choose(today)}>{t('date.today')}</button>
+            {value && <button type="button" className="drp-button drp-button-small drp-button-ghost" onClick={() => { onChange(''); setText(''); setOpen(false); }}>{t('date.clear')}</button>}
           </div>
         </RadixPopover.Content>
       </RadixPopover.Portal>

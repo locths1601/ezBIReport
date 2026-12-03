@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-update-workspace.v1.schema.json",
+  "description": "ADR-032: rename a workspace (its tenant), turn it on or off and set its public-link switch.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tenantName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "publicLinksEnabled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "tenantName",
+    "enabled",
+    "publicLinksEnabled"
+  ]
+}

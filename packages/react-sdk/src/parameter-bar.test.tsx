@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DatasetDefinition } from '@drp/contracts';
 import { ParameterBar, parameterProblem, parameterValuesFor, parametersOf } from './parameter-bar';
+import { LocaleProvider } from './i18n/core';
 
 const turnover: DatasetDefinition = {
   schemaVersion: 1, id: 'hr.turnover', version: 3, name: 'Turnover', description: '', grain: 'One row per leaver', fields: [],
@@ -58,5 +59,18 @@ describe('ADR-024 parameter bar', () => {
   it('renders nothing when no dataset has parameters', () => {
     const { container } = render(<ParameterBar parameters={[]} applied={null} onApply={vi.fn()} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('ParameterBar in Vietnamese (ADR-033)', () => {
+  afterEach(cleanup);
+  it('labels the bar and its buttons and explains problems in Vietnamese', () => {
+    render(<LocaleProvider locale="vi"><ParameterBar parameters={[{ name: '@Level', label: 'Level', dataType: 'integer', defaultValue: '1' }]} applied={null} onApply={vi.fn()} /></LocaleProvider>);
+    expect(screen.getByRole('group', { name: 'Tham số báo cáo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Đặt lại' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Level'), { target: { value: 'two' } });
+    expect(screen.getByRole('alert').textContent).toBe('Level phải là số nguyên.');
+    expect((screen.getByRole('button', { name: 'Áp dụng' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(parameterProblem({ name: '@D', label: 'Ngày', dataType: 'date', defaultValue: '' }, 'x', 'vi')).toBe('Chọn ngày cho Ngày.');
   });
 });

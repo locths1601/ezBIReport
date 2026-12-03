@@ -24,3 +24,14 @@ export async function pickOption(select: string | RegExp | HTMLElement, option: 
 export function selectedValue(label: string | RegExp): string | null {
   return screen.getByRole('combobox', { name: label }).getAttribute('data-value');
 }
+
+/** Opens the multi-select with this accessible name and returns its checkbox items. */
+export async function openMultiSelect(label: string | RegExp): Promise<HTMLElement[]> {
+  const trigger = screen.getByRole('button', { name: label });
+  await act(async () => {
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+  });
+  const menu = await screen.findByRole('menu', { name: label });
+  return within(menu).getAllByRole('menuitemcheckbox');
+}

@@ -24,25 +24,25 @@ internal sealed partial class SqlSuite
             var jwt = new JwtSecurityToken(Issuer, audience, [new Claim("sub", subject), new Claim("tenant_id", tenant), new Claim("app_id", application)], DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(5), new SigningCredentials(new RsaSecurityKey(rsa), SecurityAlgorithms.RsaSha256));
             var token = new JwtSecurityTokenHandler().WriteToken(jwt); tokens.Add(token); return token;
         }
-        string[] Config(string environment = "Development", string store = "SqlServer", string auth = "Jwt", bool insecure = true) =>
+        string[] Config(string environment = "Development", bool insecure = true, string? issuer = null, bool metadata = true) =>
         [
-            "--environment=" + environment, "--Store:Mode=" + store, "--Authentication:Mode=" + auth,
-            "--Authentication:Issuer=" + Issuer, "--Authentication:Audience=" + audience,
+            "--environment=" + environment,
+            "--Authentication:Issuer=" + (issuer ?? Issuer), "--Authentication:Audience=" + audience,
             "--Authentication:PublicKeyPem=" + rsa.ExportSubjectPublicKeyInfoPem(),
-            "--Metadata:ConnectionString=" + databases.ConnectionString(databases.MetadataName),
+            "--Metadata:ConnectionString=" + (metadata ? databases.ConnectionString(databases.MetadataName) : ""),
             "--Metadata:AllowInsecureDevelopment=" + insecure, "--urls=http://127.0.0.1:0",
-            // Deliberately configured fallback enrollment must have no effect in SQL mode.
+            // The removed Development fixture mode read memberships from configuration; these keys must have no effect.
             "--Tenancy:Enrollments:0:TenantId=tenant-b", "--Tenancy:Enrollments:0:AppId=studio", "--Tenancy:Enrollments:0:Enabled=true",
             "--Tenancy:Memberships:0:Issuer=" + Issuer, "--Tenancy:Memberships:0:Subject=user-a", "--Tenancy:Memberships:0:TenantId=tenant-b", "--Tenancy:Memberships:0:AppId=studio", "--Tenancy:Memberships:0:Enabled=true",
             "--Logging:LogLevel:Default=Information"
         ];
 
-        foreach (var config in new[] { Config("Production", "Demo", "Demo"), Config("Development", "SqlServer", "Demo"), Config("Production", insecure: true), Config(auth: "None") })
+        foreach (var config in new[] { Config("Production", insecure: true), Config(metadata: false), Config(issuer: "http://insecure.example/") })
         {
             var denied = false;
             try { await using var _ = ApiBootstrap.Build(config); }
             catch (InvalidOperationException) { denied = true; }
-            Check(denied, "unsafe SQL/demo/non-Development authentication or transport composition refuses startup");
+            Check(denied, "insecure transport outside Development, a missing metadata connection or a non-HTTPS issuer refuses startup");
         }
 
         var originalOut = Console.Out;

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/auth-platform-token.v1.schema.json",
+  "description": "ADR-032: a 15-minute platform token for a platform administrator. It names no tenant or app and is accepted only on /v1/platform.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "accessToken": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "tokenType": {
+      "const": "Bearer"
+    },
+    "expiresIn": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "user": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "loginName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "loginName",
+        "displayName"
+      ]
+    }
+  },
+  "required": [
+    "accessToken",
+    "tokenType",
+    "expiresIn",
+    "user"
+  ]
+}

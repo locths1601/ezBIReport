@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-workspace-list.v1.schema.json",
+  "description": "ADR-032: every workspace, the applications a new workspace can use and the pre-selected one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workspaces": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "platform-workspace.v1.schema.json"
+      }
+    },
+    "applications": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "appId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "appId",
+          "name"
+        ]
+      }
+    },
+    "defaultAppId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "publicLinksAvailable": {
+      "type": "boolean",
+      "description": "The deployment switch PublicLinks:Enabled."
+    }
+  },
+  "required": [
+    "workspaces",
+    "applications",
+    "defaultAppId",
+    "publicLinksAvailable"
+  ]
+}

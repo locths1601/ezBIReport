@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { OptionSelect } from './ui';
+import { translate, useT, type DrpLocale, type MessageKey, type Params, type Translate } from './i18n/core';
+import { reportDesignerMessages } from './i18n/messages/reportDesigner';
 import type { DragEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import type { Aggregation, DatasetDefinition, DatasetField, DataType, QueryFilter, QuerySort, ReportColumnFormat, ReportCurrencyCode, ReportPageV2 } from '@drp/contracts';
 
 // Building blocks for the paginated Report Designer. Everything here edits the existing
 // report v2 / query.v1 contracts only: no new wire fields are introduced.
+
+/*
+ * UI text comes from `i18n/messages/reportDesigner.ts` (ADR-033 phase 2). Components read it
+ * with `useT`, so host overrides apply; the plain helpers below are also called from code that
+ * has no React context (query building, exports), so they take an optional `locale` that
+ * defaults to English — their callers' English output is unchanged.
+ */
+type DesignerKey = MessageKey<typeof reportDesignerMessages.en>;
+type DesignerT = Translate<typeof reportDesignerMessages.en>;
+const say = (locale: DrpLocale, key: DesignerKey, params?: Params) => translate(reportDesignerMessages, locale, key, params);
 
 export type SelectedMeasure = { field: string; aggregation: Aggregation; alias?: string };
 export type FilterOp = QueryFilter['op'];
@@ -14,9 +26,14 @@ export type InspectorTab = 'columns' | 'filters' | 'groups' | 'page';
 
 export const FIELD_DRAG_TYPE = 'application/x-drp-field';
 const COLUMN_DRAG_TYPE = 'application/x-drp-column';
+/**
+ * English aggregation names, for callers outside this module (studio, visual designer) that
+ * have not moved to the catalog yet. Inside the designer the names come from `aggregation.*`.
+ */
 export const AGGREGATION_LABELS: Record<Aggregation, string> = { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', count: 'Count', countDistinct: 'Count (distinct)' };
 export const CURRENCIES: readonly ReportCurrencyCode[] = ['USD', 'EUR', 'GBP', 'VND', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR'];
 export const ROW_LIMITS = [25, 50, 100, 250, 500] as const;
+/** `label` is the English name; the designer shows `preset.<id>` from the catalog. */
 export const MARGIN_PRESETS = [
   { id: 'narrow', label: 'Narrow', mm: 10 },
   { id: 'normal', label: 'Normal', mm: 15 },
@@ -34,13 +51,14 @@ export function canonicalStringify(obj: unknown): string {
   return `{${Object.keys(record).sort().filter(key => record[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonicalStringify(record[key])}`).join(',')}}`;
 }
 
-export function fieldTypeLabel(dataType: DataType): string {
-  return dataType === 'date' ? 'Date' : dataType === 'integer' ? 'Whole number' : dataType === 'decimal' ? 'Number' : 'Text';
+export function fieldTypeLabel(dataType: DataType, locale: DrpLocale = 'en'): string {
+  return say(locale, `type.${dataType}`);
 }
 
 export function FieldTypeChip({ dataType }: { dataType: DataType }) {
+  const t = useT(reportDesignerMessages);
   const glyph = dataType === 'date' ? '📅' : dataType === 'string' ? 'Aa' : '#';
-  return <span className={`drp-type-chip drp-type-${dataType}`}><span aria-hidden="true">{glyph}</span> {fieldTypeLabel(dataType)}</span>;
+  return <span className={`drp-type-chip drp-type-${dataType}`}><span aria-hidden="true">{glyph}</span> {t(`type.${dataType}`)}</span>;
 }
 
 // ─── Filters ────────────────────────────────────────────────────────────────
@@ -53,50 +71,55 @@ export function operatorsFor(dataType: DataType): FilterOp[] {
   return dataType === 'string' ? STRING_OPS : dataType === 'date' ? DATE_OPS : NUMBER_OPS;
 }
 
-export function operatorLabel(op: FilterOp, dataType: DataType): string {
-  if (op === 'isNull') return 'is empty';
-  if (op === 'in') return 'is any of';
-  if (dataType === 'date') return ({ eq: 'is on', ne: 'is not on', gt: 'is after', gte: 'is on or after', lt: 'is before', lte: 'is on or before' } as const)[op];
-  if (dataType === 'string') return op === 'eq' ? 'is' : 'is not';
-  return ({ eq: 'equals', ne: 'does not equal', gt: 'is greater than', gte: 'is at least', lt: 'is less than', lte: 'is at most' } as const)[op];
+/** The catalog key for a condition, so components can translate it with host overrides. */
+export function operatorLabelKey(op: FilterOp, dataType: DataType): DesignerKey {
+  if (op === 'isNull') return 'op.isNull';
+  if (op === 'in') return 'op.in';
+  if (dataType === 'date') return `op.date.${op}`;
+  if (dataType === 'string') return op === 'eq' ? 'op.string.eq' : 'op.string.ne';
+  return `op.number.${op}`;
 }
 
-function parseScalar(text: string, dataType: DataType): { value?: string | number; error?: string } {
+export function operatorLabel(op: FilterOp, dataType: DataType, locale: DrpLocale = 'en'): string {
+  return say(locale, operatorLabelKey(op, dataType));
+}
+
+function parseScalar(text: string, dataType: DataType, locale: DrpLocale): { value?: string | number; error?: string } {
   const trimmed = text.trim();
-  if (!trimmed) return { error: 'Enter a value.' };
+  if (!trimmed) return { error: say(locale, 'value.required') };
   if (dataType === 'integer') {
-    return /^-?\d+$/.test(trimmed) && Number.isSafeInteger(Number(trimmed)) ? { value: Number(trimmed) } : { error: 'Enter a whole number.' };
+    return /^-?\d+$/.test(trimmed) && Number.isSafeInteger(Number(trimmed)) ? { value: Number(trimmed) } : { error: say(locale, 'value.integer') };
   }
   if (dataType === 'decimal') {
-    return /^-?\d+(\.\d+)?$/.test(trimmed) && Number.isFinite(Number(trimmed)) ? { value: Number(trimmed) } : { error: 'Enter a number, such as 1250.50.' };
+    return /^-?\d+(\.\d+)?$/.test(trimmed) && Number.isFinite(Number(trimmed)) ? { value: Number(trimmed) } : { error: say(locale, 'value.decimal') };
   }
   if (dataType === 'date') {
     const valid = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) && !Number.isNaN(Date.parse(`${trimmed}T00:00:00Z`))
       && new Date(`${trimmed}T00:00:00Z`).toISOString().slice(0, 10) === trimmed;
-    return valid ? { value: trimmed } : { error: 'Enter a valid date.' };
+    return valid ? { value: trimmed } : { error: say(locale, 'value.date') };
   }
-  return trimmed.length <= 256 ? { value: trimmed } : { error: 'Use at most 256 characters.' };
+  return trimmed.length <= 256 ? { value: trimmed } : { error: say(locale, 'value.tooLong') };
 }
 
 /** Converts an editable filter row into a query.v1 filter, or explains why it is incomplete. */
-export function draftToFilter(draft: FilterDraft, dataset: DatasetDefinition | undefined): { filter?: QueryFilter; error?: string } {
+export function draftToFilter(draft: FilterDraft, dataset: DatasetDefinition | undefined, locale: DrpLocale = 'en'): { filter?: QueryFilter; error?: string } {
   const field = dataset?.fields.find(item => item.id === draft.field && item.filterable);
-  if (!field) return { error: 'Choose a field to filter.' };
-  if (!operatorsFor(field.dataType).includes(draft.op)) return { error: 'Choose a condition.' };
+  if (!field) return { error: say(locale, 'filter.chooseField') };
+  if (!operatorsFor(field.dataType).includes(draft.op)) return { error: say(locale, 'filter.chooseCondition') };
   if (draft.op === 'isNull') return { filter: { field: field.id, op: 'isNull' } };
   if (draft.op === 'in') {
     const parts = draft.value.split(',').map(part => part.trim()).filter(Boolean);
-    if (!parts.length) return { error: 'Enter one or more values, separated by commas.' };
-    if (parts.length > 100) return { error: 'Use at most 100 values.' };
+    if (!parts.length) return { error: say(locale, 'filter.enterValues') };
+    if (parts.length > 100) return { error: say(locale, 'filter.tooManyValues') };
     const values: (string | number)[] = [];
     for (const part of parts) {
-      const parsed = parseScalar(part, field.dataType);
-      if (parsed.error !== undefined || parsed.value === undefined) return { error: `“${part}”: ${parsed.error ?? 'invalid value.'}` };
+      const parsed = parseScalar(part, field.dataType, locale);
+      if (parsed.error !== undefined || parsed.value === undefined) return { error: say(locale, 'value.listItem', { part, reason: parsed.error ?? say(locale, 'value.invalid') }) };
       values.push(parsed.value);
     }
     return { filter: { field: field.id, op: 'in', value: values } };
   }
-  const parsed = parseScalar(draft.value, field.dataType);
+  const parsed = parseScalar(draft.value, field.dataType, locale);
   return parsed.error !== undefined || parsed.value === undefined ? { error: parsed.error } : { filter: { field: field.id, op: draft.op, value: parsed.value } };
 }
 
@@ -111,10 +134,10 @@ export function filterToDraft(filter: QueryFilter): FilterDraft {
   return { id: newDraftId(), field: filter.field, op: filter.op, value };
 }
 
-export function describeFilter(filter: QueryFilter, dataset: DatasetDefinition | undefined): string {
+export function describeFilter(filter: QueryFilter, dataset: DatasetDefinition | undefined, locale: DrpLocale = 'en'): string {
   const field = dataset?.fields.find(item => item.id === filter.field);
   const label = field?.label ?? filter.field;
-  const op = operatorLabel(filter.op, field?.dataType ?? 'string');
+  const op = operatorLabel(filter.op, field?.dataType ?? 'string', locale);
   if (filter.op === 'isNull') return `${label} ${op}`;
   const value = Array.isArray(filter.value) ? filter.value.join(', ') : String(filter.value);
   return `${label} ${op} ${value}`;
@@ -203,37 +226,41 @@ export interface FieldExplorerProps {
 }
 
 export function FieldExplorer({ dataset, dimensions, measures, search, disabled, onSearch, onToggle, target = 'report' }: FieldExplorerProps) {
-  const destination = target === 'visual' ? 'the selected visual' : 'the report';
+  const t = useT(reportDesignerMessages);
+  const destination = t(target === 'visual' ? 'explorer.destinationVisual' : 'explorer.destinationReport');
   const needle = search.trim().toLowerCase();
-  const matches = (field: DatasetField) => !needle || field.label.toLowerCase().includes(needle) || fieldTypeLabel(field.dataType).toLowerCase().includes(needle);
+  const matches = (field: DatasetField) => !needle || field.label.toLowerCase().includes(needle) || t(`type.${field.dataType}`).toLowerCase().includes(needle);
   const groups: { title: string; role: DatasetField['role']; hint: string }[] = [
-    { title: target === 'visual' ? 'Categories' : 'Row fields', role: 'dimension', hint: 'Describe each row, such as Region or Order date.' },
-    { title: 'Values', role: 'measure', hint: 'Numbers that are summed, averaged or counted.' },
+    { title: t(target === 'visual' ? 'explorer.groupCategories' : 'explorer.groupRowFields'), role: 'dimension', hint: t('explorer.hintDimension') },
+    { title: t('explorer.groupValues'), role: 'measure', hint: t('explorer.hintMeasure') },
   ];
   const visibleCount = dataset.fields.filter(matches).length;
   return <div className="drp-field-section">
     <div className="drp-field-search">
-      <input className="drp-input" type="search" aria-label="Search fields" placeholder="Search fields" value={search} disabled={disabled} onChange={event => onSearch(event.target.value)} />
+      <input className="drp-input" type="search" aria-label={t('explorer.search')} placeholder={t('explorer.search')} value={search} disabled={disabled} onChange={event => onSearch(event.target.value)} />
     </div>
-    <p className="drp-field-tip">{target === 'visual' ? 'Click a field to add it to the selected visual, or drag it onto a field well.' : 'Click a field to add it, or drag it onto the page.'}</p>
+    <p className="drp-field-tip">{t(target === 'visual' ? 'explorer.tipVisual' : 'explorer.tipReport')}</p>
     {groups.map(group => {
       const fields = dataset.fields.filter(field => field.role === group.role);
       const shown = fields.filter(matches);
       if (!fields.length) return null;
       return <div key={group.role} className="drp-field-group">
         <div className="drp-field-header" title={group.hint}>
-          <span>{group.title} ({fields.length})</span>
+          <span>{t('explorer.groupCount', { title: group.title, total: fields.length })}</span>
         </div>
         <ul className="drp-field-rows" aria-label={group.title}>
           {shown.map(field => {
             const added = field.role === 'dimension' ? dimensions.includes(field.id) : measures.some(measure => measure.field === field.id);
-            const tip = `${field.label} · ${fieldTypeLabel(field.dataType)} ${field.role === 'dimension' ? 'row field' : 'value'}${field.filterable ? ' · can filter' : ''}${field.sortable ? ' · can sort' : ''}. ${added ? `Click to remove from ${destination}.` : `Click to add to ${destination}.`}`;
+            const facts = [t('explorer.tipLead', { label: field.label, type: t(`type.${field.dataType}`), role: t(field.role === 'dimension' ? 'explorer.roleDimension' : 'explorer.roleMeasure') })];
+            if (field.filterable) facts.push(t('explorer.canFilter'));
+            if (field.sortable) facts.push(t('explorer.canSort'));
+            const tip = `${facts.join(' · ')}. ${added ? t('explorer.clickRemove', { destination }) : t('explorer.clickAdd', { destination })}`;
             return <li key={field.id}>
               <button
                 type="button"
                 className={`drp-field-row${added ? ' added' : ''}`}
                 aria-pressed={added}
-                aria-label={`${field.label}, ${fieldTypeLabel(field.dataType)}`}
+                aria-label={t('explorer.fieldLabel', { label: field.label, type: t(`type.${field.dataType}`) })}
                 title={tip}
                 disabled={disabled}
                 draggable={!disabled && !added}
@@ -249,7 +276,7 @@ export function FieldExplorer({ dataset, dimensions, measures, search, disabled,
         </ul>
       </div>;
     })}
-    {visibleCount === 0 && <p className="drp-muted drp-field-none" role="status">No fields match “{search}”.</p>}
+    {visibleCount === 0 && <p className="drp-muted drp-field-none" role="status">{t('explorer.noMatch', { search })}</p>}
   </div>;
 }
 
@@ -258,7 +285,8 @@ export function FieldExplorer({ dataset, dimensions, measures, search, disabled,
 export interface ReportTool { id: string; icon: string; name: string; description: string; disabledReason?: string; onSelect: () => void }
 
 export function ReportToolsPalette({ tools }: { tools: ReportTool[] }) {
-  return <ul className="drp-report-tools" aria-label="Report tools">
+  const t = useT(reportDesignerMessages);
+  return <ul className="drp-report-tools" aria-label={t('tools.label')}>
     {tools.map(tool => <li key={tool.id}>
       <button type="button" className="drp-report-tool" disabled={!!tool.disabledReason} onClick={tool.onSelect} title={tool.disabledReason ?? tool.description} aria-describedby={`drp-tool-${tool.id}-desc`}>
         <span className="drp-report-tool-icon" aria-hidden="true">{tool.icon}</span>
@@ -273,14 +301,15 @@ export function ReportToolsPalette({ tools }: { tools: ReportTool[] }) {
 
 // ─── Inspector tabs ─────────────────────────────────────────────────────────
 
-const TABS: { id: InspectorTab; label: string }[] = [
-  { id: 'columns', label: 'Columns' },
-  { id: 'filters', label: 'Filters' },
-  { id: 'groups', label: 'Groups' },
-  { id: 'page', label: 'Page' },
+const TABS: { id: InspectorTab }[] = [
+  { id: 'columns' },
+  { id: 'filters' },
+  { id: 'groups' },
+  { id: 'page' },
 ];
 
 export function InspectorTabs({ active, onChange, badges, panels }: { active: InspectorTab; onChange: (tab: InspectorTab) => void; badges: Partial<Record<InspectorTab, string>>; panels: Record<InspectorTab, ReactNode> }) {
+  const t = useT(reportDesignerMessages);
   const baseId = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
@@ -293,7 +322,7 @@ export function InspectorTabs({ active, onChange, badges, panels }: { active: In
     refs.current[tab.id]?.focus();
   }
   return <div className="drp-inspector-tabs">
-    <div role="tablist" aria-label="Report properties" className="drp-tablist">
+    <div role="tablist" aria-label={t('tabs.label')} className="drp-tablist">
       {TABS.map(tab => <button
         key={tab.id}
         ref={element => { refs.current[tab.id] = element; }}
@@ -307,7 +336,7 @@ export function InspectorTabs({ active, onChange, badges, panels }: { active: In
         onClick={() => onChange(tab.id)}
         onKeyDown={onKeyDown}
       >
-        {tab.label}{badges[tab.id] && <span className="drp-tab-badge">{badges[tab.id]}</span>}
+        {t(`tab.${tab.id}`)}{badges[tab.id] && <span className="drp-tab-badge">{badges[tab.id]}</span>}
       </button>)}
     </div>
     {TABS.map(tab => <div key={tab.id} role="tabpanel" id={`${baseId}-${tab.id}-panel`} aria-labelledby={`${baseId}-${tab.id}-tab`} hidden={active !== tab.id} className="drp-tabpanel">
@@ -363,14 +392,15 @@ export function useFieldDrop(onDropField: (fieldId: string) => void, disabled: b
 
 export function ColumnsPanel(props: ColumnsPanelProps) {
   const { columns, disabled } = props;
+  const t = useT(reportDesignerMessages);
   const drop = useFieldDrop(props.onDropField, disabled);
   const [dragColumn, setDragColumn] = useState<string | null>(null);
   const sections: { role: ReportColumn['role']; title: string; empty: string }[] = [
-    { role: 'dimension', title: 'Row fields', empty: 'No row fields yet. Add Region, Category or a date to describe each row.' },
-    { role: 'measure', title: 'Values', empty: 'No values yet. Add a number such as Revenue to summarize it.' },
+    { role: 'dimension', title: t('columns.sectionDimension'), empty: t('columns.emptyDimension') },
+    { role: 'measure', title: t('columns.sectionMeasure'), empty: t('columns.emptyMeasure') },
   ];
   return <div className={`drp-columns-panel${drop.over ? ' drp-drop-active' : ''}`} {...drop.handlers}>
-    <p className="drp-settings-help">Columns appear on the page in this order. Row fields come first, then values.</p>
+    <p className="drp-settings-help">{t('columns.help')}</p>
     {sections.map(section => {
       const items = columns.filter(column => column.role === section.role);
       return <section key={section.role} className="drp-column-section" aria-label={section.title}>
@@ -386,22 +416,25 @@ export function ColumnsPanel(props: ColumnsPanelProps) {
             dragging={dragColumn === column.id}
             onDragColumn={setDragColumn}
             dragColumn={dragColumn}
+            t={t}
           />)}
         </ol>
       </section>;
     })}
-    <div className="drp-drop-hint" aria-hidden="true">Drop a field here to add a column</div>
+    <div className="drp-drop-hint" aria-hidden="true">{t('columns.dropHint')}</div>
   </div>;
 }
 
-function ColumnRow(props: ColumnsPanelProps & { column: ReportColumn; position: number; count: number; dragging: boolean; dragColumn: string | null; onDragColumn: (id: string | null) => void }) {
-  const { column, position, count, disabled, dataset, measures, sort, formats } = props;
+type ColumnFormatOption = 'default' | 'number' | 'currency' | 'date';
+
+function ColumnRow(props: ColumnsPanelProps & { column: ReportColumn; position: number; count: number; dragging: boolean; dragColumn: string | null; onDragColumn: (id: string | null) => void; t: DesignerT }) {
+  const { column, position, count, disabled, dataset, measures, sort, formats, t } = props;
   const field = dataset?.fields.find(item => item.id === column.fieldId);
   const sortIndex = sort.findIndex(item => item.field === column.id);
   const sortEntry = sortIndex >= 0 ? sort[sortIndex] : undefined;
-  const sortLabel = sortEntry ? (sortEntry.direction === 'asc' ? 'ascending' : 'descending') : 'not sorted';
+  const sortLabel = t(sortEntry ? (sortEntry.direction === 'asc' ? 'columns.sortAsc' : 'columns.sortDesc') : 'columns.sortNone');
   const format = formats.find(item => item.columnId === column.id);
-  const applicable = column.dataType === 'date' ? ['default', 'date'] : column.dataType === 'decimal' || column.dataType === 'integer' ? ['default', 'number', 'currency'] : ['default'];
+  const applicable: ColumnFormatOption[] = column.dataType === 'date' ? ['default', 'date'] : column.dataType === 'decimal' || column.dataType === 'integer' ? ['default', 'number', 'currency'] : ['default'];
   const measure = column.role === 'measure' ? measures[column.index] : undefined;
   return <li
     className={`drp-column-row${props.dragging ? ' dragging' : ''}`}
@@ -426,49 +459,49 @@ function ColumnRow(props: ColumnsPanelProps & { column: ReportColumn; position: 
     }}
   >
     <div className="drp-column-main">
-      <span className="drp-drag-handle" aria-hidden="true" title="Drag to reorder">⠿</span>
+      <span className="drp-drag-handle" aria-hidden="true" title={t('columns.dragHandle')}>⠿</span>
       <div className="drp-column-name">
         <strong>{field?.label ?? column.label}</strong>
         <FieldTypeChip dataType={column.dataType} />
       </div>
       <div className="drp-column-actions">
-        <button type="button" className="drp-icon-button" aria-label={`Move ${column.label} up`} title="Move up" disabled={disabled || position === 0} onClick={() => props.onMove(column, position - 1)}>↑</button>
-        <button type="button" className="drp-icon-button" aria-label={`Move ${column.label} down`} title="Move down" disabled={disabled || position === count - 1} onClick={() => props.onMove(column, position + 1)}>↓</button>
+        <button type="button" className="drp-icon-button" aria-label={t('columns.moveUpNamed', { label: column.label })} title={t('columns.moveUp')} disabled={disabled || position === 0} onClick={() => props.onMove(column, position - 1)}>↑</button>
+        <button type="button" className="drp-icon-button" aria-label={t('columns.moveDownNamed', { label: column.label })} title={t('columns.moveDown')} disabled={disabled || position === count - 1} onClick={() => props.onMove(column, position + 1)}>↓</button>
         <button
           type="button"
           className={`drp-icon-button${sortEntry ? ' active' : ''}`}
-          aria-label={`Sort ${column.label}: ${sortLabel}`}
-          title={column.sortable ? `Sort: ${sortLabel}. Click to change.` : 'This field cannot be sorted.'}
+          aria-label={t('columns.sortNamed', { label: column.label, state: sortLabel })}
+          title={column.sortable ? t('columns.sortTitle', { state: sortLabel }) : t('columns.sortDisabled')}
           disabled={disabled || !column.sortable}
           onClick={() => props.onCycleSort(column)}
         >
           {sortEntry ? `${sortEntry.direction === 'asc' ? '▲' : '▼'}${sort.length > 1 ? sortIndex + 1 : ''}` : '⇅'}
         </button>
-        <button type="button" className="drp-icon-button drp-icon-danger" aria-label={`Remove ${column.label}`} title="Remove column" disabled={disabled} onClick={() => props.onRemove(column)}>✕</button>
+        <button type="button" className="drp-icon-button drp-icon-danger" aria-label={t('columns.removeNamed', { label: column.label })} title={t('columns.removeTitle')} disabled={disabled} onClick={() => props.onRemove(column)}>✕</button>
       </div>
     </div>
     <div className="drp-column-settings">
       {measure && field && <label className="drp-mini-field">
-        <span>Summarize</span>
-        <OptionSelect className="drp-input drp-input-compact" aria-label={`Summary for ${field.label}`} value={measure.aggregation} disabled={disabled} onChange={event => props.onAggregation(column.index, event.target.value as Aggregation)}>
-          {field.allowedAggregations.map(aggregation => <option key={aggregation} value={aggregation}>{AGGREGATION_LABELS[aggregation]}</option>)}
+        <span>{t('columns.summarize')}</span>
+        <OptionSelect className="drp-input drp-input-compact" aria-label={t('columns.summaryFor', { label: field.label })} value={measure.aggregation} disabled={disabled} onChange={event => props.onAggregation(column.index, event.target.value as Aggregation)}>
+          {field.allowedAggregations.map(aggregation => <option key={aggregation} value={aggregation}>{t(`aggregation.${aggregation}`)}</option>)}
         </OptionSelect>
       </label>}
       {applicable.length > 1 && <label className="drp-mini-field">
-        <span>Format</span>
-        <OptionSelect className="drp-input drp-input-compact" aria-label={`Format for ${column.label}`} value={format?.format ?? 'default'} disabled={disabled} onChange={event => props.onFormat(column.id, event.target.value)}>
-          {applicable.map(value => <option value={value} key={value}>{({ default: 'Default', number: 'Number', currency: 'Currency', date: 'Date' } as Record<string, string>)[value]}</option>)}
+        <span>{t('columns.format')}</span>
+        <OptionSelect className="drp-input drp-input-compact" aria-label={t('columns.formatFor', { label: column.label })} value={format?.format ?? 'default'} disabled={disabled} onChange={event => props.onFormat(column.id, event.target.value)}>
+          {applicable.map(value => <option value={value} key={value}>{t(`format.${value}`)}</option>)}
         </OptionSelect>
       </label>}
       {format && (format.format === 'number' || format.format === 'currency') && <label className="drp-mini-field">
-        <span>Decimals</span>
-        <OptionSelect className="drp-input drp-input-compact" aria-label={`Decimal places for ${column.label}`} value={format.decimalPlaces ?? 2} disabled={disabled} onChange={event => props.onFormatPatch(column.id, { decimalPlaces: Number(event.target.value) })}>
+        <span>{t('columns.decimals')}</span>
+        <OptionSelect className="drp-input drp-input-compact" aria-label={t('columns.decimalsFor', { label: column.label })} value={format.decimalPlaces ?? 2} disabled={disabled} onChange={event => props.onFormatPatch(column.id, { decimalPlaces: Number(event.target.value) })}>
           {[0, 1, 2, 3, 4].map(value => <option value={value} key={value}>{value}</option>)}
         </OptionSelect>
       </label>}
       {format?.format === 'currency' && <label className="drp-mini-field">
-        <span>Currency</span>
-        <OptionSelect className="drp-input drp-input-compact" aria-label={`Currency for ${column.label}`} value={format.currencyCode ?? 'USD'} disabled={disabled} onChange={event => {
+        <span>{t('columns.currency')}</span>
+        <OptionSelect className="drp-input drp-input-compact" aria-label={t('columns.currencyFor', { label: column.label })} value={format.currencyCode ?? 'USD'} disabled={disabled} onChange={event => {
           const currencyCode = CURRENCIES.find(value => value === event.target.value);
           if (currencyCode) props.onFormatPatch(column.id, { currencyCode });
         }}>
@@ -494,6 +527,7 @@ export interface FiltersPanelProps {
 }
 
 export function FiltersPanel({ dataset, drafts, sort, columns, limit, disabled, onDrafts, onSort, onLimit }: FiltersPanelProps) {
+  const t = useT(reportDesignerMessages);
   const filterable = dataset?.fields.filter(field => field.filterable) ?? [];
   function update(id: string, patch: Partial<FilterDraft>) {
     onDrafts(drafts.map(draft => draft.id === id ? { ...draft, ...patch } : draft));
@@ -506,46 +540,47 @@ export function FiltersPanel({ dataset, drafts, sort, columns, limit, disabled, 
   const limits: number[] = ROW_LIMITS.includes(limit as typeof ROW_LIMITS[number]) ? [...ROW_LIMITS] : [...ROW_LIMITS, limit].sort((a, b) => a - b);
   return <div className="drp-filters-panel">
     <fieldset className="drp-settings-group">
-      <legend>Filters</legend>
-      <p className="drp-settings-help">Only rows that match every filter appear in the report.</p>
-      {!filterable.length && <p className="drp-settings-help">This dataset has no filterable fields.</p>}
+      <legend>{t('filters.legend')}</legend>
+      <p className="drp-settings-help">{t('filters.help')}</p>
+      {!filterable.length && <p className="drp-settings-help">{t('filters.noneAvailable')}</p>}
       <div className="drp-filter-list">
         {drafts.map((draft, index) => {
           const field = dataset?.fields.find(item => item.id === draft.field);
           const dataType = field?.dataType ?? 'string';
-          const { error } = draftToFilter(draft, dataset);
+          const { error } = draftToFilter(draft, dataset, t.locale);
           const errorId = `${draft.id}-error`;
-          return <div key={draft.id} className={`drp-filter-row${error ? ' invalid' : ''}`} role="group" aria-label={`Filter ${index + 1}`}>
-            <OptionSelect className="drp-input drp-input-compact" aria-label={`Filter ${index + 1} field`} value={draft.field} disabled={disabled} onChange={event => update(draft.id, { field: event.target.value, op: 'eq', value: '' })}>
-              {!field && <option value={draft.field}>Unavailable field</option>}
+          const number = index + 1;
+          return <div key={draft.id} className={`drp-filter-row${error ? ' invalid' : ''}`} role="group" aria-label={t('filters.rowLabel', { number })}>
+            <OptionSelect className="drp-input drp-input-compact" aria-label={t('filters.fieldLabel', { number })} value={draft.field} disabled={disabled} onChange={event => update(draft.id, { field: event.target.value, op: 'eq', value: '' })}>
+              {!field && <option value={draft.field}>{t('filters.unavailableField')}</option>}
               {filterable.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
             </OptionSelect>
-            <OptionSelect className="drp-input drp-input-compact" aria-label={`Filter ${index + 1} condition`} value={draft.op} disabled={disabled} onChange={event => update(draft.id, { op: event.target.value as FilterOp })}>
-              {operatorsFor(dataType).map(op => <option key={op} value={op}>{operatorLabel(op, dataType)}</option>)}
+            <OptionSelect className="drp-input drp-input-compact" aria-label={t('filters.conditionLabel', { number })} value={draft.op} disabled={disabled} onChange={event => update(draft.id, { op: event.target.value as FilterOp })}>
+              {operatorsFor(dataType).map(op => <option key={op} value={op}>{t(operatorLabelKey(op, dataType))}</option>)}
             </OptionSelect>
             {draft.op !== 'isNull' && <input
               className="drp-input drp-input-compact"
-              aria-label={`Filter ${index + 1} value`}
+              aria-label={t('filters.valueLabel', { number })}
               aria-invalid={!!error}
               aria-describedby={error ? errorId : undefined}
               type={dataType === 'date' && draft.op !== 'in' ? 'date' : 'text'}
               inputMode={(dataType === 'decimal' || dataType === 'integer') ? 'decimal' : undefined}
-              placeholder={draft.op === 'in' ? 'North, South' : dataType === 'string' ? 'Value' : dataType === 'date' ? 'YYYY-MM-DD' : '0'}
+              placeholder={t(draft.op === 'in' ? 'filters.placeholderList' : dataType === 'string' ? 'filters.placeholderText' : dataType === 'date' ? 'filters.placeholderDate' : 'filters.placeholderNumber')}
               value={draft.value}
               disabled={disabled}
               onChange={event => update(draft.id, { value: event.target.value })}
             />}
-            <button type="button" className="drp-icon-button drp-icon-danger" aria-label={`Remove filter ${index + 1}`} title="Remove filter" disabled={disabled} onClick={() => onDrafts(drafts.filter(item => item.id !== draft.id))}>✕</button>
-            {error && <small id={errorId} className="drp-filter-error">{error} This filter is not applied yet.</small>}
+            <button type="button" className="drp-icon-button drp-icon-danger" aria-label={t('filters.removeNamed', { number })} title={t('filters.removeTitle')} disabled={disabled} onClick={() => onDrafts(drafts.filter(item => item.id !== draft.id))}>✕</button>
+            {error && <small id={errorId} className="drp-filter-error">{t('filters.notApplied', { error })}</small>}
           </div>;
         })}
       </div>
-      <button type="button" className="drp-button drp-button-small" disabled={disabled || !filterable.length || drafts.length >= 50} onClick={add}>+ Add filter</button>
+      <button type="button" className="drp-button drp-button-small" disabled={disabled || !filterable.length || drafts.length >= 50} onClick={add}>{t('filters.add')}</button>
     </fieldset>
 
     <fieldset className="drp-settings-group">
-      <legend>Sort order</legend>
-      {!sort.length && <p className="drp-settings-help">Rows keep the dataset order. Use ⇅ on a column in the Columns tab to sort by it.</p>}
+      <legend>{t('sort.legend')}</legend>
+      {!sort.length && <p className="drp-settings-help">{t('sort.help')}</p>}
       <ol className="drp-sort-list">
         {sort.map((entry, index) => {
           const column = columns.find(item => item.id === entry.field);
@@ -553,26 +588,26 @@ export function FiltersPanel({ dataset, drafts, sort, columns, limit, disabled, 
           return <li key={entry.field} className="drp-sort-row">
             <span className="drp-sort-priority">{index + 1}</span>
             <span className="drp-sort-name">{label}</span>
-            <OptionSelect className="drp-input drp-input-compact" aria-label={`Sort direction for ${label}`} value={entry.direction} disabled={disabled} onChange={event => onSort(sort.map(item => item.field === entry.field ? { ...item, direction: event.target.value as QuerySort['direction'] } : item))}>
-              <option value="asc">Ascending</option>
-              <option value="desc">Descending</option>
+            <OptionSelect className="drp-input drp-input-compact" aria-label={t('sort.directionFor', { label })} value={entry.direction} disabled={disabled} onChange={event => onSort(sort.map(item => item.field === entry.field ? { ...item, direction: event.target.value as QuerySort['direction'] } : item))}>
+              <option value="asc">{t('sort.ascending')}</option>
+              <option value="desc">{t('sort.descending')}</option>
             </OptionSelect>
-            <button type="button" className="drp-icon-button" aria-label={`Sort ${label} earlier`} disabled={disabled || index === 0} onClick={() => { const next = [...sort]; next.splice(index - 1, 0, next.splice(index, 1)[0]!); onSort(next); }}>↑</button>
-            <button type="button" className="drp-icon-button drp-icon-danger" aria-label={`Stop sorting by ${label}`} disabled={disabled} onClick={() => onSort(sort.filter(item => item.field !== entry.field))}>✕</button>
+            <button type="button" className="drp-icon-button" aria-label={t('sort.earlier', { label })} disabled={disabled || index === 0} onClick={() => { const next = [...sort]; next.splice(index - 1, 0, next.splice(index, 1)[0]!); onSort(next); }}>↑</button>
+            <button type="button" className="drp-icon-button drp-icon-danger" aria-label={t('sort.stop', { label })} disabled={disabled} onClick={() => onSort(sort.filter(item => item.field !== entry.field))}>✕</button>
           </li>;
         })}
       </ol>
     </fieldset>
 
     <fieldset className="drp-settings-group">
-      <legend>Rows</legend>
+      <legend>{t('rows.legend')}</legend>
       <label className="drp-inline-label">
-        Maximum rows
-        <OptionSelect aria-label="Row limit" className="drp-input" value={limit} disabled={disabled} onChange={event => onLimit(Number(event.target.value))}>
-          {limits.map(value => <option key={value} value={value}>{value === 500 ? '500 (maximum)' : value}</option>)}
+        {t('rows.max')}
+        <OptionSelect aria-label={t('rows.limitLabel')} className="drp-input" value={limit} disabled={disabled} onChange={event => onLimit(Number(event.target.value))}>
+          {limits.map(value => <option key={value} value={value}>{value === 500 ? t('rows.limitMax', { value }) : value}</option>)}
         </OptionSelect>
       </label>
-      <p className="drp-settings-help">If more rows match, the preview says so. Narrow the report with filters or grouping.</p>
+      <p className="drp-settings-help">{t('rows.help')}</p>
     </fieldset>
   </div>;
 }
@@ -580,48 +615,46 @@ export function FiltersPanel({ dataset, drafts, sort, columns, limit, disabled, 
 // ─── Page panel ─────────────────────────────────────────────────────────────
 
 export function PagePanel({ page, disabled, onPage, onEditHeader, onEditFooter }: { page: ReportPageV2; disabled: boolean; onPage: (patch: Partial<ReportPageV2>) => void; onEditHeader: () => void; onEditFooter: () => void }) {
+  const t = useT(reportDesignerMessages);
   const margins = page.marginsMm;
   const uniform = margins.topMm === margins.rightMm && margins.rightMm === margins.bottomMm && margins.bottomMm === margins.leftMm ? margins.topMm : null;
   return <div className="drp-page-panel">
     <fieldset className="drp-settings-group">
-      <legend>Paper</legend>
+      <legend>{t('page.paper')}</legend>
       <label className="drp-inline-label">
-        Orientation
-        <OptionSelect aria-label="Orientation" className="drp-input" value={page.orientation} disabled={disabled} onChange={event => onPage({ orientation: event.target.value as ReportPageV2['orientation'] })}>
-          <option value="portrait">Portrait (A4)</option>
-          <option value="landscape">Landscape (A4)</option>
+        {t('page.orientation')}
+        <OptionSelect aria-label={t('page.orientation')} className="drp-input" value={page.orientation} disabled={disabled} onChange={event => onPage({ orientation: event.target.value as ReportPageV2['orientation'] })}>
+          <option value="portrait">{t('page.portrait')}</option>
+          <option value="landscape">{t('page.landscape')}</option>
         </OptionSelect>
       </label>
-      <span className="drp-mini-heading">Margins</span>
-      <div className="drp-segmented" role="group" aria-label="Margin presets">
+      <span className="drp-mini-heading">{t('page.margins')}</span>
+      <div className="drp-segmented" role="group" aria-label={t('page.marginPresets')}>
         {MARGIN_PRESETS.map(preset => <button key={preset.id} type="button" aria-pressed={uniform === preset.mm} className={uniform === preset.mm ? 'active' : ''} disabled={disabled} onClick={() => onPage({ marginsMm: { topMm: preset.mm, rightMm: preset.mm, bottomMm: preset.mm, leftMm: preset.mm } })}>
-          {preset.label}<small>{preset.mm} mm</small>
+          {t(`preset.${preset.id}`)}<small>{t('page.marginMm', { mm: preset.mm })}</small>
         </button>)}
       </div>
       <div className="drp-margin-grid">
-        {(['topMm', 'rightMm', 'bottomMm', 'leftMm'] as const).map((margin, index) => {
-          const label = (['Top', 'Right', 'Bottom', 'Left'] as const)[index];
-          return <label key={margin} className="drp-margin-input">
-            {label}
-            <input aria-label={`${label} margin (mm)`} type="number" min={5} max={40} step={1} value={margins[margin]} disabled={disabled} onChange={event => {
-              const value = Number(event.target.value);
-              if (Number.isInteger(value) && value >= 5 && value <= 40) onPage({ marginsMm: { ...margins, [margin]: value } });
-            }} />
-          </label>;
-        })}
+        {(['topMm', 'rightMm', 'bottomMm', 'leftMm'] as const).map(margin => <label key={margin} className="drp-margin-input">
+          {t(`side.${margin}`)}
+          <input aria-label={t(`side.${margin}.aria`)} type="number" min={5} max={40} step={1} value={margins[margin]} disabled={disabled} onChange={event => {
+            const value = Number(event.target.value);
+            if (Number.isInteger(value) && value >= 5 && value <= 40) onPage({ marginsMm: { ...margins, [margin]: value } });
+          }} />
+        </label>)}
       </div>
-      <p className="drp-settings-help">Margins from 5 to 40 mm.</p>
+      <p className="drp-settings-help">{t('page.marginRange')}</p>
     </fieldset>
     <fieldset className="drp-settings-group">
-      <legend>Header and footer</legend>
-      <p className="drp-settings-help">Printed on every page of the PDF. Type directly on the page canvas.</p>
+      <legend>{t('page.headerFooter')}</legend>
+      <p className="drp-settings-help">{t('page.headerFooterHelp')}</p>
       <div className="drp-button-row">
-        <button type="button" className="drp-button drp-button-small" disabled={disabled} onClick={onEditHeader}>{page.header ? 'Edit header' : 'Add header'}</button>
-        <button type="button" className="drp-button drp-button-small" disabled={disabled} onClick={onEditFooter}>{page.footer ? 'Edit footer' : 'Add footer'}</button>
+        <button type="button" className="drp-button drp-button-small" disabled={disabled} onClick={onEditHeader}>{t(page.header ? 'page.editHeader' : 'page.addHeader')}</button>
+        <button type="button" className="drp-button drp-button-small" disabled={disabled} onClick={onEditFooter}>{t(page.footer ? 'page.editFooter' : 'page.addFooter')}</button>
       </div>
       <label className="drp-check-label">
         <input type="checkbox" checked={page.showPageNumber} disabled={disabled} onChange={event => onPage({ showPageNumber: event.target.checked })} />
-        Show page number
+        {t('page.showPageNumber')}
       </label>
     </fieldset>
   </div>;
@@ -632,13 +665,14 @@ export function PagePanel({ page, disabled, onPage, onEditHeader, onEditFooter }
 export interface DesignStep { id: string; label: string; done: boolean; hint: string }
 
 export function DesignProgress({ steps, completeMessage, action }: { steps: DesignStep[]; completeMessage: string; action?: ReactNode }) {
+  const t = useT(reportDesignerMessages);
   const current = steps.find(step => !step.done);
   const doneCount = steps.filter(step => step.done).length;
-  return <nav className="drp-design-progress" aria-label={`Report progress, ${doneCount} of ${steps.length} steps complete`}>
+  return <nav className="drp-design-progress" aria-label={t('progress.label', { done: doneCount, total: steps.length })}>
     <ol>
       {steps.map((step, index) => <li key={step.id} className={step.done ? 'done' : step === current ? 'current' : ''} aria-current={step === current ? 'step' : undefined}>
         <span className="drp-progress-dot" aria-hidden="true">{step.done ? '✓' : index + 1}</span>
-        <span>{step.label}<span className="drp-sr-only">{step.done ? ' (done)' : step === current ? ' (next)' : ''}</span></span>
+        <span>{step.label}<span className="drp-sr-only">{step.done ? ` ${t('progress.doneState')}` : step === current ? ` ${t('progress.nextState')}` : ''}</span></span>
       </li>)}
     </ol>
     <p className="drp-progress-hint" role="status">{current ? current.hint : completeMessage}{action}</p>
@@ -650,6 +684,7 @@ export function DesignProgress({ steps, completeMessage, action }: { steps: Desi
 export interface ReadinessItem { id: string; label: string; detail: string; state: 'ok' | 'warning' | 'blocked' }
 
 export function PublishDialog({ items, busy, onConfirm, onClose, returnFocus }: { items: ReadinessItem[]; busy: boolean; onConfirm: () => void; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
+  const t = useT(reportDesignerMessages);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -673,18 +708,18 @@ export function PublishDialog({ items, busy, onConfirm, onClose, returnFocus }: 
   }
   return <div className="drp-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <div ref={dialogRef} className="drp-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <h2 id={titleId}>Ready to publish?</h2>
-      <p className="drp-dialog-lead">Publishing creates a fixed version that viewers in Studio and your host app will see. Later edits stay in the draft until you publish again.</p>
+      <h2 id={titleId}>{t('publish.title')}</h2>
+      <p className="drp-dialog-lead">{t('publish.lead')}</p>
       <ul className="drp-readiness-list">
         {items.map(item => <li key={item.id} className={`drp-readiness-${item.state}`}>
           <span className="drp-readiness-icon" aria-hidden="true">{item.state === 'ok' ? '✓' : item.state === 'warning' ? '!' : '✕'}</span>
           <span><strong>{item.label}</strong><small>{item.detail}</small></span>
-          <span className="drp-sr-only">{item.state === 'ok' ? 'Ready' : item.state === 'warning' ? 'Warning' : 'Must be fixed'}</span>
+          <span className="drp-sr-only">{t(item.state === 'ok' ? 'publish.stateOk' : item.state === 'warning' ? 'publish.stateWarning' : 'publish.stateBlocked')}</span>
         </li>)}
       </ul>
       <div className="drp-dialog-actions">
-        <button type="button" className="drp-button drp-button-small" disabled={busy} onClick={onClose}>Keep editing</button>
-        <button ref={confirmRef} type="button" className="drp-button drp-button-small drp-button-primary" disabled={busy || blocked} onClick={onConfirm}>{busy ? 'Publishing…' : 'Publish now'}</button>
+        <button type="button" className="drp-button drp-button-small" disabled={busy} onClick={onClose}>{t('publish.keepEditing')}</button>
+        <button ref={confirmRef} type="button" className="drp-button drp-button-small drp-button-primary" disabled={busy || blocked} onClick={onConfirm}>{t(busy ? 'publish.publishing' : 'publish.publishNow')}</button>
       </div>
     </div>
   </div>;

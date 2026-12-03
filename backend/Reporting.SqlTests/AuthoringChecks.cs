@@ -106,6 +106,9 @@ internal sealed partial class SqlSuite
             await serviceB.PublishDraftAsync(tenantB, draftB.Id, new(draftB.Revision), cancellationToken);
             await CheckSqlQueryExecutionAsync();
             await CheckHttpAsync();
+            await CheckEmbedHttpAsync();
+            await CheckPublicLinksHttpAsync();
+            await CheckPlatformHttpAsync();
             Check(await ScalarAsync<int>("SELECT COUNT(*) FROM drp.DatasetAdminAudit WHERE (TenantId=N'tenant-a' AND Subject<>N'user-a') OR (TenantId=N'tenant-b' AND Subject<>N'user-b') OR TenantId NOT IN(N'tenant-a',N'tenant-b') OR Action NOT IN(N'draft.create',N'draft.save',N'draft.validate',N'dataset.publish') OR Revision<1") == 0, "authoring audit records only authenticated tenant mutation subjects and known actions");
             Check(await ScalarAsync<int>("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'drp.DatasetAdminAudit') AND name IN(N'DraftJson',N'Sql',N'Token',N'ConnectionString',N'Rows')") == 0, "audit schema contains no business rows SQL credentials or token payloads");
             await ExpectMigrationRejectedAsync(() => MetadataMigrator.RollbackEmptyAsync(databases.ConnectionString(databases.MetadataName), cancellationToken), "rollback refuses populated authoring state");
@@ -143,6 +146,9 @@ internal sealed partial class SqlSuite
             UPDATE drp.TenantDataSources SET ImportSecretReference=@importSecret WHERE TenantId=N'tenant-a' AND Alias=N'source-a';
             INSERT drp.DatasetAuthorPermissions(TenantId,AppId,MembershipId,CanDiscover,CanManage,CanPublish,IsEnabled)
             VALUES(N'tenant-a',N'studio',@a,1,1,1,1),(N'tenant-b',N'studio',@b,1,1,1,1);
+            -- ADR-031: Data Engineers use a source through a grant (migration 014 seeds these for existing engineers).
+            INSERT drp.DataSourceGrants(TenantId,AppId,Alias,MembershipId,CanManage,GrantedBy)
+            VALUES(N'tenant-a',N'studio',N'source-a',@a,0,N'sql-suite'),(N'tenant-b',N'studio',N'source-b',@b,0,N'sql-suite');
             INSERT drp.ApprovedViews(TenantId,AppId,ApprovedViewId,SourceAlias,Name,SchemaName,ObjectName,IsEnabled)
             VALUES(N'tenant-a',N'studio',@va,N'source-a',N'Approved orders A',N'reporting',N'ApprovedOrders',1),
                   (N'tenant-b',N'studio',@vb,N'source-b',N'Approved orders B',N'reporting',N'ApprovedOrders',1);

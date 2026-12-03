@@ -672,7 +672,70 @@
             "minLength": 1
           }
         }
-      ]
+      ],
+      "delete": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Delete a report or dashboard",
+        "description": "ADR-034: a permanent delete. It also removes everything that hangs off the item: the public links of a report (with their hidden API clients, memberships and grants), and, for a dataset, every report that uses it together with those reports' public links. Nothing can be restored afterwards, so a caller asks the dependants route first and shows what will go. The owner of the artifact or a workspace administrator may delete; the check is server-side.",
+        "operationId": "deleteArtifact",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to delete this item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another change landed first; reload and try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "/v1/artifacts/{id}/publish": {
       "post": {
@@ -1724,7 +1787,7 @@
         },
         "responses": {
           "200": {
-            "description": "Source enabled or disabled.",
+            "description": "Source updated.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1763,8 +1826,217 @@
               }
             }
           },
-          "501": {
-            "description": "Not available in the Development demo.",
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "source_target_changed: the new reference points to another server or database; source_conflict: the reference is used by another source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ],
+        "description": "ADR-031: edit display name, description, reader or Excel import reference, or the enabled state. Needs Manage on the source. A new reference must be assigned to the workspace and resolve to the same server and database."
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/test": {
+      "post": {
+        "operationId": "testDataSource",
+        "responses": {
+          "200": {
+            "description": "Sanitized connection check result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-test.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ],
+        "description": "Needs Manage on the source. The result is stored as the source's last test."
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/access": {
+      "get": {
+        "operationId": "getDataSourceAccess",
+        "description": "ADR-031: who may use or manage the source. Only Data Engineers who manage all data sources.",
+        "responses": {
+          "200": {
+            "description": "Access list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-access.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "put": {
+        "operationId": "setDataSourceAccess",
+        "description": "ADR-031: replaces the source's access list. Grantees are DRP users of this workspace with Data Engineer access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-data-source-access-write.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Access list after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-data-source-access.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or grantee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Data Engineer access or source is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1805,16 +2077,17 @@
         }
       ]
     },
-    "/v1/admin/sources/{alias}/test": {
-      "post": {
-        "operationId": "testDataSource",
+    "/v1/admin/sources/{alias}/activity": {
+      "get": {
+        "operationId": "listDataSourceActivity",
+        "description": "ADR-031: audit trail of the source, newest first (at most 100). Needs Manage on the source.",
         "responses": {
           "200": {
-            "description": "Sanitized connection check result.",
+            "description": "Audit entries.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "admin-data-source-test.v1.schema.json"
+                  "$ref": "admin-data-source-activity.v1.schema.json"
                 }
               }
             }
@@ -3278,6 +3551,324 @@
         ]
       }
     },
+    "/v1/admin/groups": {
+      "get": {
+        "operationId": "listGroups",
+        "description": "ADR-031: the user groups of this workspace with their role, members and grants.",
+        "responses": {
+          "200": {
+            "description": "Groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "$ref": "admin-group.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrators only; API clients are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "post": {
+        "operationId": "createGroup",
+        "description": "ADR-031: creates a group. Members must be DRP users of this workspace.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-group-write.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Group created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-group.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid group, member or grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "group_name_taken or group_limit_reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrators only; API clients are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/v1/admin/groups/{id}": {
+      "put": {
+        "operationId": "updateGroup",
+        "description": "ADR-031: replaces a group's name, role, state, members and grants. A change that would remove the caller's own Admin rights is refused.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-group-write.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Group saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-group.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid group, member or grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group not found in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "group_name_taken or cannot_lock_out_self.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrators only; API clients are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "delete": {
+        "operationId": "deleteGroup",
+        "description": "ADR-031: deletes a group with its members and grants. Direct grants are untouched.",
+        "responses": {
+          "204": {
+            "description": "Group deleted."
+          },
+          "404": {
+            "description": "Group not found in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "cannot_lock_out_self.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrators only; API clients are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "administration"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      ]
+    },
     "/v1/admin/users/{id}": {
       "put": {
         "operationId": "updateUser",
@@ -3357,7 +3948,7 @@
             }
           },
           "409": {
-            "description": "`cannot_lock_out_self`.",
+            "description": "`cannot_lock_out_self`, or `account_shared` when the display name or e-mail of an account that is also enabled in another workspace would change.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3452,6 +4043,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "`account_shared`: the account is also enabled in another workspace; only a DRP platform administrator can change it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3531,6 +4132,16 @@
           },
           "404": {
             "description": "User is not in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`account_shared`: the account is also enabled in another workspace; only a DRP platform administrator can change it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3939,6 +4550,1967 @@
           }
         }
       ]
+    },
+    "/v1/embed/tokens": {
+      "post": {
+        "operationId": "createEmbedToken",
+        "tags": [
+          "embed"
+        ],
+        "security": [
+          {
+            "clientCredentials": [
+              "embed:issue",
+              "artifacts:read",
+              "artifacts:execute",
+              "datasets:read"
+            ]
+          }
+        ],
+        "description": "ADR-028: an API client with the `embed:issue` scope mints an embed token for one published report or dashboard. The token opens only that artifact at its current published version, adds `lockedFilters` (eq/in) and `lockedParameters` to every query and export on the server, allows export unless `allowExport` is false, and lives `lifetimeMinutes` (default 120, at most 720). Every dataset the artifact uses must have each locked field as a filterable dimension. The client token also needs `artifacts:read`, `artifacts:execute` and `datasets:read`, and `export` unless `allowExport` is false: scopes never widen what the client may do. A link never outlives its client (`expiresAt` is capped at the client's expiry), and every request through it re-reads the client's state and scopes, so disabling the client, letting it expire or removing a scope takes effect at once. People's tokens and embed tokens get 403. Issue and refusal are audited without the token.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "embed-token-request.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Embed token. Open `<DRP base URL><embedUrl>#token=<embedToken>` in an iframe on an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "embed-token-response.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`, `embed_filter_invalid` (unknown, non-filterable or non-dimension locked field in any dataset the artifact uses, or a value of the wrong type), `embed_parameter_invalid`, `embed_export_not_granted` or `embed_token_too_large`. Also `embed_client_expiring` when the client expires within 5 minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope`: only API client tokens with `embed:issue`, `artifacts:read`, `artifacts:execute`, `datasets:read` (and `export` for an export link) may mint embed tokens; or `embed_disabled` when this server allows no frame origins.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The artifact is not published or the client has no read and execute grant on it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Client rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/embed/settings": {
+      "get": {
+        "operationId": "getEmbedSettings",
+        "tags": [
+          "embed"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "ADR-028: whether this server allows embedding and which origins may frame `/embed` pages (operator setting `Embed:AllowedFrameAncestors`). For people signed in to Studio; API client and embed tokens get 403.",
+        "responses": {
+          "200": {
+            "description": "Embed settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "embed-settings.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API client or embed token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/public-links": {
+      "get": {
+        "operationId": "listPublicLinks",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "ADR-029: public links of the caller's workspace (administrators). Never includes URL secrets.",
+        "responses": {
+          "200": {
+            "description": "Public links.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "admin-public-link.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only; API clients and embed tokens are refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Public links are turned off for this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPublicLink",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "ADR-029: publish one published report or dashboard to the web. Anyone with the returned URL can see it without signing in until the link is revoked or expires. The creator must be able to read and run the artifact, and export it for an export link. The URL is returned only once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-create-public-link.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The link and its URL path (shown once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-created-public-link.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`, `embed_filter_invalid`, `embed_parameter_invalid` or `embed_export_not_granted`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Public links are turned off for this workspace, or the artifact is not published or not readable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`public_link_limit_reached`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/public-links/{id}/revoke": {
+      "post": {
+        "operationId": "revokePublicLink",
+        "tags": [
+          "administration"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^pl_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "description": "ADR-029: revoke a public link. Open views stop on their next request.",
+        "responses": {
+          "200": {
+            "description": "The revoked link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-public-link.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrators only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/session": {
+      "post": {
+        "operationId": "openPublicLink",
+        "tags": [
+          "embed"
+        ],
+        "security": [],
+        "description": "ADR-029: anonymous. Exchanges a public link secret for a 15-minute embed token (ADR-028 rules) for its artifact at the current published version. Limited to 60 requests per minute per client address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "public-session-request.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A view token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "public-session.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`public_link_unavailable`: unknown, revoked or expired link, or public links turned off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/platform-token": {
+      "post": {
+        "operationId": "issuePlatformToken",
+        "tags": [
+          "authentication"
+        ],
+        "description": "ADR-032: a platform token for a platform administrator, from the refresh cookie (which rotates). Accepted only on /v1/platform.",
+        "responses": {
+          "200": {
+            "description": "Platform token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "auth-platform-token.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`password_change_required` or `platform_unavailable` (not a platform administrator).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/workspaces": {
+      "get": {
+        "operationId": "listPlatformWorkspaces",
+        "tags": [
+          "platform"
+        ],
+        "description": "Every workspace with counts; applications for a new workspace.",
+        "responses": {
+          "200": {
+            "description": "Workspaces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-workspace-list.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createPlatformWorkspace",
+        "tags": [
+          "platform"
+        ],
+        "description": "Creates a tenant (if new) and its enrollment for one application, with public links off, and makes the first administrator.",
+        "responses": {
+          "201": {
+            "description": "Created workspace; a new administrator's temporary password is shown once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-created-workspace.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`workspace_exists`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "platform-create-workspace.v1.schema.json"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/workspaces/{tenantId}/{appId}": {
+      "put": {
+        "operationId": "updatePlatformWorkspace",
+        "tags": [
+          "platform"
+        ],
+        "description": "Renames the workspace's tenant, turns the workspace on or off and sets its public-link switch.",
+        "responses": {
+          "200": {
+            "description": "Updated workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-workspace.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "platform-update-workspace.v1.schema.json"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "tenantId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/platform/workspaces/{tenantId}/{appId}/admins": {
+      "get": {
+        "operationId": "listWorkspaceAdmins",
+        "tags": [
+          "platform"
+        ],
+        "description": "The workspace's administrators (own role or through a group).",
+        "responses": {
+          "200": {
+            "description": "Administrators.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "platform-workspace-admin.v1.schema.json"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "addWorkspaceAdmin",
+        "tags": [
+          "platform"
+        ],
+        "description": "Makes an existing account (exact login name) an administrator of the workspace, adding it to the workspace if needed.",
+        "responses": {
+          "201": {
+            "description": "Administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-workspace-admin.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace, or `account_not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "login-name-request.v1.schema.json"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "tenantId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        }
+      ]
+    },
+    "/v1/platform/workspaces/{tenantId}/{appId}/admins/{userId}": {
+      "delete": {
+        "operationId": "removeWorkspaceAdmin",
+        "tags": [
+          "platform"
+        ],
+        "description": "Removes a person's own administrator role in the workspace. They stay a member.",
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace or administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`admin_via_group` or `last_admin`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "tenantId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "appId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/platform/accounts/lookup": {
+      "post": {
+        "operationId": "lookupPlatformAccount",
+        "tags": [
+          "platform"
+        ],
+        "description": "Finds a DRP account by exact login name. There is no search.",
+        "responses": {
+          "200": {
+            "description": "Account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-account.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`account_not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "login-name-request.v1.schema.json"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/platform/accounts/{userId}": {
+      "put": {
+        "operationId": "updatePlatformAccount",
+        "tags": [
+          "platform"
+        ],
+        "description": "Turns an account on or off everywhere; turning it off ends its sessions.",
+        "responses": {
+          "200": {
+            "description": "Account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-account.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`cannot_lock_out_self`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "platform-update-account.v1.schema.json"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/platform/accounts/{userId}/reset-password": {
+      "post": {
+        "operationId": "resetPlatformAccountPassword",
+        "tags": [
+          "platform"
+        ],
+        "description": "Resets any account's password, including a shared one; ends its sessions.",
+        "responses": {
+          "200": {
+            "description": "Temporary password, shown once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-temporary-password.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/platform/accounts/{userId}/unlock": {
+      "post": {
+        "operationId": "unlockPlatformAccount",
+        "tags": [
+          "platform"
+        ],
+        "description": "Unlocks an account after failed sign-ins.",
+        "responses": {
+          "200": {
+            "description": "Account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "platform-account.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only platform administrators with a platform token can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "parameters": [
+        {
+          "name": "userId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/v1/admin/users/existing": {
+      "post": {
+        "operationId": "addExistingUser",
+        "tags": [
+          "administration"
+        ],
+        "description": "ADR-032 D5: adds a person who already has a DRP account (exact login name) to this workspace as a Viewer with nothing granted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "login-name-request.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The person in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-user.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators signed in with a DRP account can manage users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`account_not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`already_member`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metadata is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/artifacts/{id}/dependants": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "What deleting this report would also delete",
+        "description": "ADR-034: what a delete of this item would take with it, by name and count. Never returns report data. A caller shows this in the confirmation before the delete.",
+        "operationId": "getArtifactDependants",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "delete-dependants.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to delete this item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
+    "/v1/admin/dataset-catalog/{datasetId}": {
+      "delete": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Delete a dataset",
+        "description": "ADR-034: a permanent delete. It also removes everything that hangs off the item: the public links of a report (with their hidden API clients, memberships and grants), and, for a dataset, every report that uses it together with those reports' public links. Nothing can be restored afterwards, so a caller asks the dependants route first and shows what will go. The owner of the artifact or a workspace administrator may delete; the check is server-side.",
+        "operationId": "deleteDataset",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to delete this item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another change landed first; reload and try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "datasetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      ]
+    },
+    "/v1/admin/dataset-catalog/{datasetId}/dependants": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "What deleting this dataset would also delete",
+        "description": "ADR-034: what a delete of this item would take with it, by name and count. Never returns report data. A caller shows this in the confirmation before the delete.",
+        "operationId": "getDatasetDependants",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "delete-dependants.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to delete this item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "datasetId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/views/{id}": {
+      "put": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Rename an approved source object, or change a procedure's default parameters",
+        "description": "ADR-035 D1. The display name can always change. A procedure's default parameter values can change only while no dataset uses the object; the result shape is captured again. The target (source, schema, object, kind) is not editable. The same people who may approve an object on this source may edit it.",
+        "operationId": "updateApprovedView",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "admin-update-view.v1.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-approved-view-summary.v1.schema.json"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to manage objects of this source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "approved_view_in_use: parameters are locked because a dataset uses this object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "Remove an approved source object no dataset uses",
+        "description": "ADR-035 D2. Refused with 409 approved_view_in_use while a dataset draft, a published dataset or an Excel snapshot points at the object; ask the dependants route first to name them.",
+        "operationId": "deleteApprovedView",
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to manage objects of this source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "approved_view_in_use: a dataset or an Excel snapshot uses this object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
+    },
+    "/v1/admin/sources/{alias}/views/{id}/dependants": {
+      "get": {
+        "tags": [
+          "administration"
+        ],
+        "summary": "What stops this approved source object from being removed",
+        "description": "ADR-035 D2: the datasets and Excel snapshots that use the object. Names and counts only.",
+        "operationId": "getApprovedViewDependants",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "admin-approved-view-dependants.v1.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to manage objects of this source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reporting metadata is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "error.v1.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "alias",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          }
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
+      ]
     }
   },
   "components": {
@@ -3959,7 +6531,8 @@
               "query": "Run queries on datasets (POST /v1/query), including procedure parameters.",
               "artifacts:read": "Read reports and dashboards.",
               "artifacts:execute": "Run published reports and dashboards.",
-              "export": "Export published reports and dashboards to files."
+              "export": "Export published reports and dashboards to files.",
+              "embed:issue": "Mint embed tokens for published reports and dashboards (ADR-028)."
             }
           }
         }
@@ -3982,6 +6555,14 @@
     {
       "name": "administration",
       "description": "Workspace administration. People only; never API clients."
+    },
+    {
+      "name": "embed",
+      "description": "ADR-028: secure embed links. An API client mints a short-lived embed token for one published artifact; the browser shows it at /embed/{artifactId}#token=… inside an iframe on an allowed origin. An embed token (bearer JWT with token_use=embed) may only call GET /v1/artifacts/{id}/published, POST /v1/artifacts/{id}/query, POST /v1/artifacts/{id}/export (when export is allowed) and GET /v1/datasets/{id} for that artifact's datasets; everything else is 403 `embed_scope`. A viewer value for a locked filter field or locked parameter is refused (400 `embed_filter_locked` / `embed_parameter_locked`). Each embed token is limited separately and all embed tokens of one client share a second limit."
+    },
+    {
+      "name": "platform",
+      "description": "ADR-032: platform administration (workspaces, their administrators, accounts). Needs a platform token; no data access."
     }
   ]
 }

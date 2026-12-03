@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-create-workspace.v1.schema.json",
+  "description": "ADR-032: create a workspace with its first administrator: an existing account by exact login name, or a new account (displayName required).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "tenantName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "appId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "firstAdmin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loginName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        }
+      },
+      "required": [
+        "loginName"
+      ]
+    }
+  },
+  "required": [
+    "tenantId",
+    "tenantName",
+    "appId",
+    "firstAdmin"
+  ]
+}

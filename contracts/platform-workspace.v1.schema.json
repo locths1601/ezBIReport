@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-workspace.v1.schema.json",
+  "description": "ADR-032: a workspace (tenant/app enrollment) as a platform administrator sees it: names, state and counts only, never names of datasets or reports.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "tenantName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "appId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$"
+    },
+    "appName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "publicLinksEnabled": {
+      "type": "boolean",
+      "description": "The workspace's own switch; public links also need the deployment switch (publicLinksAvailable)."
+    },
+    "createdAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "admins": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Enabled administrators, own role or through a group."
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "members": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "apiClients": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "datasets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dataSources": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "members",
+        "apiClients",
+        "datasets",
+        "reports",
+        "dataSources"
+      ]
+    }
+  },
+  "required": [
+    "tenantId",
+    "tenantName",
+    "appId",
+    "appName",
+    "enabled",
+    "publicLinksEnabled",
+    "createdAt",
+    "admins",
+    "counts"
+  ]
+}

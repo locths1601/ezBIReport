@@ -36,8 +36,13 @@ internal sealed partial class SqlSuite(DatabaseFixture databases, CancellationTo
         await CheckRoutingAsync();
         await CheckAuthoringAsync();
         await CheckDataSourcesAsync();
+        await CheckSourceManagementAsync();
         await CheckSourceObjectsAsync();
         await CheckArtifactsAsync();
+        await CheckGroupsAsync();
+        await CheckSharedAccountsAsync();
+        await CheckDeletesAsync();
+        await CheckApprovedViewsAsync();
     }
 
     private void Check(bool condition, string name)

@@ -1,12 +1,19 @@
 {
   "$schema": "http://json.schemastore.org/launchsettings.json",
   "profiles": {
-    "Reporting.Api": {
+    "Reporting.Api (local SQL)": {
       "commandName": "Project",
       "launchBrowser": false,
       "applicationUrl": "http://127.0.0.1:5050",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Authentication__Issuer": "https://drp-local.test/",
+        "Authentication__Audience": "drp-local",
+        "Identity__Enabled": "true",
+        "Identity__Issuer": "https://drp-local.test/",
+        "Identity__SigningKeyPath": "../../.local/sql-dev/jwt-private.pem",
+        "Metadata__AllowInsecureDevelopment": "true",
+        "Query__CommandTimeoutSeconds": "30"
       }
     }
   }

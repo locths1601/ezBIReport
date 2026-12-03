@@ -51,6 +51,17 @@ public static class JwtConfiguration
         AttachEvents(options, identity);
     }
 
+    /// <summary>
+    /// Exactly one non-empty <c>iss</c>, <c>sub</c>, <c>tenant_id</c> and <c>app_id</c> (at most 256 characters each). ADR-032: a
+    /// platform token DRP issued names no tenant or app, so only <c>iss</c> and <c>sub</c> are required for it.
+    /// </summary>
+    public static bool HasIdentityClaims(System.Security.Claims.ClaimsPrincipal principal, string? drpIssuer)
+    {
+        var platform = drpIssuer is not null && Reporting.Infrastructure.Identity.PlatformTokens.IsDrpPlatform(principal, drpIssuer);
+        return (platform ? new[] { "iss", "sub" } : new[] { "iss", "sub", "tenant_id", "app_id" })
+            .All(claim => principal.FindAll(claim).Count() == 1 && !string.IsNullOrWhiteSpace(principal.FindFirst(claim)?.Value) && principal.FindFirst(claim)!.Value.Length <= 256);
+    }
+
     private static void AttachEvents(JwtBearerOptions options, Reporting.Infrastructure.Identity.TokenIssuer? identity)
     {
         // With two trusted issuers every trusted key validates every trusted issuer, so bind them: a token naming the
@@ -63,8 +74,7 @@ public static class JwtConfiguration
             OnForbidden = context => ApiBootstrap.Error(context.HttpContext, 403, "forbidden", "Access denied."),
             OnTokenValidated = context =>
             {
-                foreach (var claim in new[] { "iss", "sub", "tenant_id", "app_id" })
-                    if (context.Principal!.FindAll(claim).Count() != 1 || string.IsNullOrWhiteSpace(context.Principal.FindFirst(claim)?.Value) || context.Principal.FindFirst(claim)!.Value.Length > 256) context.Fail("Invalid identity claims.");
+                if (!HasIdentityClaims(context.Principal!, identity?.Issuer)) context.Fail("Invalid identity claims.");
                 if (identity is not null)
                 {
                     var signedByDrp = context.SecurityToken.SigningKey is RsaSecurityKey key && key.Parameters.Modulus is { } modulus && drpModulus is not null && modulus.AsSpan().SequenceEqual(drpModulus);

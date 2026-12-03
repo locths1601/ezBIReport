@@ -10,7 +10,7 @@ namespace Reporting.Infrastructure.SqlServer;
 
 public sealed class SqlMetadataRepository(SqlMetadataConnectionFactory factory) : IDatasetCatalog, ISqlMembershipRepository, IDatasetSourceRepository
 {
-    private const int SchemaVersion = 12;
+    private const int SchemaVersion = 18;
     private const string ActiveMembership = """
         FROM drp.Memberships m
         JOIN drp.Tenants t ON t.TenantId=m.TenantId AND t.IsEnabled=1
@@ -24,7 +24,7 @@ public sealed class SqlMetadataRepository(SqlMetadataConnectionFactory factory) 
         FROM drp.DatasetVersions v
         JOIN drp.Datasets d ON d.TenantId=v.TenantId AND d.DatasetId=v.DatasetId AND d.IsEnabled=1
         JOIN drp.TenantDataSources s ON s.TenantId=v.TenantId AND s.Alias=v.SourceAlias AND s.IsEnabled=1
-        JOIN drp.DatasetGrants g ON g.TenantId=v.TenantId AND g.DatasetId=v.DatasetId AND g.AppId=@AppId AND g.IsEnabled=1 AND g.CanRead=1
+        JOIN drp.EffectiveDatasetGrants g ON g.TenantId=v.TenantId AND g.DatasetId=v.DatasetId AND g.AppId=@AppId AND g.CanRead=1
         JOIN drp.Memberships m ON m.TenantId=g.TenantId AND m.AppId=g.AppId AND m.MembershipId=g.MembershipId AND m.IsEnabled=1
         LEFT JOIN drp.PublishedDatasetValidations pv ON pv.TenantId=v.TenantId AND pv.DatasetId=v.DatasetId AND pv.Version=v.Version
         LEFT JOIN drp.ApprovedViews pav ON pav.TenantId=pv.TenantId AND pav.AppId=pv.AppId AND pav.ApprovedViewId=pv.ApprovedViewId
@@ -79,8 +79,8 @@ public sealed class SqlMetadataRepository(SqlMetadataConnectionFactory factory) 
             }
             command.CommandText = """
                 SELECT TOP (1001) g.DatasetId,g.CanRead,g.CanQuery
-                FROM drp.DatasetGrants g JOIN drp.Datasets d ON d.TenantId=g.TenantId AND d.DatasetId=g.DatasetId AND d.IsEnabled=1
-                WHERE g.TenantId=@TenantId AND g.AppId=@AppId AND g.MembershipId=@MembershipId AND g.IsEnabled=1 ORDER BY g.DatasetId
+                FROM drp.EffectiveDatasetGrants g JOIN drp.Datasets d ON d.TenantId=g.TenantId AND d.DatasetId=g.DatasetId AND d.IsEnabled=1
+                WHERE g.TenantId=@TenantId AND g.AppId=@AppId AND g.MembershipId=@MembershipId ORDER BY g.DatasetId
                 """;
             command.Parameters.Add("@MembershipId", SqlDbType.UniqueIdentifier).Value = membership;
             await using var grantsReader = await command.ExecuteReaderAsync(cancellationToken);
@@ -184,7 +184,7 @@ public sealed class SqlMetadataRepository(SqlMetadataConnectionFactory factory) 
     {
         using var document = JsonDocument.Parse(json, new() { MaxDepth = 32 }); UniqueProperties(document.RootElement);
         var definition = JsonSerializer.Deserialize<DatasetDefinition>(json, ContractJson.CreateOptions());
-        if (definition is null || definition.SchemaVersion != 1 || definition.Id != id || definition.Version != version || !Text(definition.Name, 200) || !Text(definition.Grain, 200) || definition.Description is null || definition.Description.Length > 4000 || definition.Fields is null || definition.Fields.Count is < 1 or > 100) throw MetadataFailure();
+        if (definition is null || definition.SchemaVersion != 1 || definition.Id != id || definition.Version != version || !Text(definition.Name, 200) || !Text(definition.Grain, 200) || definition.Description is null || definition.Description.Length > 4000 || definition.Fields is null || definition.Fields.Count is < 1 or > SqlDatasetSchemaInspector.MaxColumns) throw MetadataFailure();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in definition.Fields)
         {

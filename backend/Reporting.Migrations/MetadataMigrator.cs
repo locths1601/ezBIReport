@@ -9,7 +9,7 @@ namespace Reporting.Migrations;
 /// <summary>Explicit administrative operation; never called by API startup.</summary>
 public static class MetadataMigrator
 {
-    public const int Version = 12;
+    public const int Version = 18;
     private static readonly string[] VersionOneTables = ["Tenants", "Applications", "ApplicationTenants", "Memberships", "TenantDataSources", "Datasets", "DatasetVersions", "DatasetGrants"];
     private static readonly string[] VersionTwoTables = ["DatasetAuthorPermissions", "ApprovedViews", "DatasetDrafts", "PublishedDatasetValidations", "DatasetAdminAudit"];
     private static readonly string[] VersionFourTables = ["ExcelImportSnapshots"];
@@ -17,6 +17,8 @@ public static class MetadataMigrator
     private static readonly string[] VersionEightTables = ["DataSourceAdminAudit"];
     private static readonly string[] VersionElevenTables = ["Users", "RefreshTokens", "AuthAudit"];
     private static readonly string[] VersionTwelveTables = ["ApiClients"];
+    private static readonly string[] VersionFourteenTables = ["DataSourceGrants"];
+    private static readonly string[] VersionFifteenTables = ["UserGroups", "UserGroupMembers", "GroupDatasetGrants", "GroupArtifactGrants", "GroupDataSourceGrants"];
     public static Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default) => RunAsync(connectionString, false, Version, cancellationToken);
     public static Task ApplyToVersionAsync(string connectionString, int targetVersion, CancellationToken cancellationToken = default) => RunAsync(connectionString, false, targetVersion, cancellationToken);
     public static Task RollbackEmptyAsync(string connectionString, CancellationToken cancellationToken = default) => RunAsync(connectionString, true, Version, cancellationToken);
@@ -65,7 +67,9 @@ public static class MetadataMigrator
                     < 8 => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables),
                     < 11 => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables),
                     11 => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables).Concat(VersionElevenTables),
-                    _ => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables).Concat(VersionElevenTables).Concat(VersionTwelveTables)
+                    < 14 => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables).Concat(VersionElevenTables).Concat(VersionTwelveTables),
+                    14 => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables).Concat(VersionElevenTables).Concat(VersionTwelveTables).Concat(VersionFourteenTables),
+                    _ => VersionOneTables.Concat(VersionTwoTables).Concat(VersionFourTables).Concat(VersionFiveTables).Concat(VersionEightTables).Concat(VersionElevenTables).Concat(VersionTwelveTables).Concat(VersionFourteenTables).Concat(VersionFifteenTables)
                 };
                 foreach (var table in rollbackTables)
                 {

@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import type { DatasetDefinition, QueryRequest, QueryResult } from '@drp/contracts';
+// @vitest-environment jsdom
+import { createElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { DashboardWidget, DatasetDefinition, QueryRequest, QueryResult } from '@drp/contracts';
 import { bindField, compactEncoding, deriveEncoding, normalizeQuery } from './registry';
-import { dateHierarchy, drillSpec } from './analysis';
-import { filtersForValue, formatPeriod } from './periods';
+import { AnalyticsPane, DrillControls, dateHierarchy, drillLevelLabel, drillSpec } from './analysis';
+import { GRAIN_LABELS, TIME_GRAINS, filtersForValue, formatPeriod } from './periods';
 import { buildVisualModel } from './chart-model';
+import { LocaleProvider } from '../i18n/core';
+import { analysisMessages } from '../i18n/messages/analysis';
 
 const dataset: DatasetDefinition = {
   schemaVersion: 1, id: 'sales.orders', version: 1, name: 'Sales', description: '', grain: 'One row per order',
@@ -70,5 +75,55 @@ describe('time grains and drill-down', () => {
     expect(model.points.map(point => point.label)).toEqual(['Jan 2026', 'Feb 2026']);
     expect(model.points[0]!.raw).toBe('2026-01-01');
     expect(model.grain).toBe('month');
+  });
+});
+
+// ─── ADR-033 phase 2: the analysis UI in English and Vietnamese ─────────────
+
+afterEach(cleanup);
+
+const columnWidget = {
+  id: 'w1', type: 'column', layout: { x: 0, y: 0, w: 8, h: 4 }, query: monthly,
+  encoding: { category: ['orderDate'], values: ['drp_m_0'] },
+} as unknown as DashboardWidget;
+const levels = [{ field: 'orderDate', timeGrain: 'month' as const }, { field: 'region' }];
+
+function renderPane(locale?: string) {
+  const pane = createElement(AnalyticsPane, { widget: columnWidget, dataset, disabled: false, onChange: vi.fn() });
+  render(locale ? createElement(LocaleProvider, { locale, children: pane }) : pane);
+}
+
+describe('analysis copy (ADR-033 phase 2)', () => {
+  it('keeps the time grain names the periods module publishes, so English never changes', () => {
+    for (const grain of TIME_GRAINS) expect(analysisMessages.en[`grain.${grain}`]).toBe(GRAIN_LABELS[grain]);
+    expect(drillLevelLabel({ field: 'orderDate', timeGrain: 'month' }, dataset)).toBe('Order date (month)');
+    expect(drillLevelLabel({ field: 'region' }, dataset)).toBe('Region');
+  });
+
+  it('names the Analytics tab in English as before', () => {
+    renderPane();
+    expect(screen.getByText('Group dates')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Group Order date by' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Show only the top or bottom items' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Drill through smaller periods' })).toBeTruthy();
+  });
+
+  it('translates the Analytics tab into Vietnamese', () => {
+    renderPane('vi');
+    expect(screen.getByText('Nhóm theo ngày')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Nhóm Order date theo' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Chỉ hiện các mục cao nhất hoặc thấp nhất' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Xem chi tiết theo kỳ nhỏ hơn' })).toBeTruthy();
+    expect(screen.getByText('Top N')).toBeTruthy();
+  });
+
+  it('translates the drill bar and its level label', () => {
+    const controls = createElement(DrillControls, {
+      title: 'Revenue', levels, path: [], drillMode: false, dataset, onUp: vi.fn(), onToggleMode: vi.fn(),
+    });
+    render(createElement(LocaleProvider, { locale: 'vi', children: controls }));
+    expect(screen.getByRole('button', { name: 'Lên cấp trên trong Revenue' }).title).toBe('Lên cấp trên');
+    expect(screen.getByRole('button', { name: 'Nhấp để xem chi tiết trong Revenue' }).title).toBe('Nhấp vào một điểm để xem chi tiết (tắt)');
+    expect(screen.getByText('Order date (tháng)')).toBeTruthy();
   });
 });

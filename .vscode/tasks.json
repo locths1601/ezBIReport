@@ -1,0 +1,49 @@
+{
+  // Run and debug DRP from VS Code / Cursor. Guide: docs/BUILD.md section 6.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: API",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/backend/Reporting.Api/Reporting.Api.csproj", "-m:1", "-nr:false", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dev: Studio",
+      "type": "npm",
+      "script": "dev:studio",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^x$" },
+        "background": { "activesBegins": true, "beginsPattern": "VITE", "endsPattern": "Local" }
+      }
+    },
+    {
+      "label": "dev: host demo",
+      "type": "npm",
+      "script": "dev:host",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^x$" },
+        "background": { "activesBegins": true, "beginsPattern": "VITE", "endsPattern": "Local" }
+      }
+    },
+    {
+      "label": "verify: gate",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Verify.ps1",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "publish: IIS package",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Publish-Iis.ps1",
+      "problemMatcher": []
+    }
+  ]
+}

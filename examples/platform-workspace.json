@@ -1,0 +1,17 @@
+{
+  "tenantId": "acme",
+  "tenantName": "Acme Corporation",
+  "appId": "studio",
+  "appName": "Reporting Studio",
+  "enabled": true,
+  "publicLinksEnabled": false,
+  "createdAt": "2026-11-27T10:00:00+00:00",
+  "admins": 1,
+  "counts": {
+    "members": 3,
+    "apiClients": 1,
+    "datasets": 2,
+    "reports": 4,
+    "dataSources": 1
+  }
+}

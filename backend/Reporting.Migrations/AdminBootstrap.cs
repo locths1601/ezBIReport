@@ -83,4 +83,62 @@ public static partial class AdminBootstrap
         await transaction.CommitAsync(ct);
         return new(userId, temporary is not null, temporary);
     }
+
+    /// <summary>
+    /// ADR-032 D4 / TASK-031: the operator's way to reset the password of any DRP account, including one shared by several
+    /// workspaces, which workspace administrators cannot reset. Prints a temporary password once (handled by the caller), clears
+    /// the lockout, forces a change at the next sign-in and ends every session of the account. Audited as
+    /// <c>account_password_reset</c> with no actor (the command line).
+    /// </summary>
+    public static async Task<string> ResetPasswordAsync(string connectionString, string loginName, CancellationToken ct)
+    {
+        if (!LoginPattern().IsMatch(loginName)) throw new InvalidOperationException("Login names have 3 to 100 letters, digits, dots, underscores, hyphens or @.");
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var temporary = PasswordPolicy.Temporary();
+        await using var command = new SqlCommand("""
+            DECLARE @UserId uniqueidentifier = (SELECT UserId FROM drp.Users WITH(UPDLOCK,HOLDLOCK) WHERE LoginName=@LoginName);
+            IF @UserId IS NULL THROW 51050, 'Unknown login name.', 1;
+            UPDATE drp.Users SET PasswordHash=@Hash, MustChangePassword=1, PasswordChangedAt=SYSUTCDATETIME(), FailedAttempts=0, LockoutUntil=NULL WHERE UserId=@UserId;
+            UPDATE drp.RefreshTokens SET RevokedAt=SYSUTCDATETIME() WHERE UserId=@UserId AND RevokedAt IS NULL;
+            INSERT drp.AuthAudit(Event,Outcome,UserId,Detail) VALUES(N'account_password_reset',N'success',@UserId,N'cli');
+            """, connection, transaction) { CommandTimeout = 30 };
+        command.Parameters.Add("@LoginName", SqlDbType.NVarChar, 100).Value = loginName;
+        command.Parameters.Add("@Hash", SqlDbType.VarChar, 200).Value = PasswordHashing.Hash(temporary);
+        try { await command.ExecuteNonQueryAsync(ct); }
+        catch (SqlException error) when (error.Number == 51050) { throw new InvalidOperationException("No DRP account has this login name."); }
+        await transaction.CommitAsync(ct);
+        return temporary;
+    }
+
+    /// <summary>
+    /// ADR-032 D2 / TASK-032: grants or revokes the platform administrator role of an existing DRP account. Only this
+    /// command line (an admin connection) can do it; the API's runtime role can only read the list. Audited as
+    /// <c>platform_admin_grant</c> or <c>platform_admin_revoke</c> with no actor.
+    /// </summary>
+    public static async Task<bool> SetPlatformAdministratorAsync(string connectionString, string loginName, bool grant, CancellationToken ct)
+    {
+        if (!LoginPattern().IsMatch(loginName)) throw new InvalidOperationException("Login names have 3 to 100 letters, digits, dots, underscores, hyphens or @.");
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await using var command = new SqlCommand("""
+            DECLARE @UserId uniqueidentifier = (SELECT UserId FROM drp.Users WITH(UPDLOCK,HOLDLOCK) WHERE LoginName=@LoginName);
+            IF @UserId IS NULL THROW 51050, 'Unknown login name.', 1;
+            DECLARE @Changed int = 0;
+            IF @Grant=1 AND NOT EXISTS(SELECT 1 FROM drp.PlatformAdministrators WITH(UPDLOCK,HOLDLOCK) WHERE UserId=@UserId)
+            BEGIN INSERT drp.PlatformAdministrators(UserId) VALUES(@UserId); SET @Changed=1; END;
+            IF @Grant=0 BEGIN DELETE drp.PlatformAdministrators WHERE UserId=@UserId; SET @Changed=@@ROWCOUNT; END;
+            IF @Changed=1 INSERT drp.AuthAudit(Event,Outcome,UserId,Detail) VALUES(CASE WHEN @Grant=1 THEN N'platform_admin_grant' ELSE N'platform_admin_revoke' END,N'success',@UserId,N'cli');
+            SELECT @Changed;
+            """, connection, transaction) { CommandTimeout = 30 };
+        command.Parameters.Add("@LoginName", SqlDbType.NVarChar, 100).Value = loginName;
+        command.Parameters.Add("@Grant", SqlDbType.Bit).Value = grant;
+        int changed;
+        try { changed = (int)(await command.ExecuteScalarAsync(ct))!; }
+        catch (SqlException error) when (error.Number == 51050) { throw new InvalidOperationException("No DRP account has this login name."); }
+        await transaction.CommitAsync(ct);
+        return changed == 1;
+    }
 }

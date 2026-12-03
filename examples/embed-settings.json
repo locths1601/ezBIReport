@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "allowedOrigins": [
+    "https://portal.example.com",
+    "http://intranet.example.local"
+  ],
+  "defaultLifetimeMinutes": 120,
+  "maxLifetimeMinutes": 720,
+  "publicLinksEnabled": false
+}

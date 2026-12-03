@@ -26,12 +26,13 @@ try {
     $backendBinaries = Join-Path $backendOutput 'Debug/net10.0'
     Invoke-Check 'dotnet' @((Join-Path $backendBinaries 'Reporting.ContractTests.dll'))
     Invoke-Check 'dotnet' @((Join-Path $backendBinaries 'Reporting.SmokeTests.dll'))
-    Invoke-Check 'dotnet' @((Join-Path $backendBinaries 'Reporting.AuthTests.dll'))
     if (-not [string]::IsNullOrWhiteSpace($env:DRP_SQL_TEST_ADMIN_CONNECTION)) {
         Invoke-Check 'dotnet' @((Join-Path $backendBinaries 'Reporting.SqlTests.dll'))
     } else {
         Write-Host 'NOT RUN: real SQL integration requires DRP_SQL_TEST_ADMIN_CONNECTION. CI runs a required SQL job separately.'
     }
+    # ADR-033: fails on UI text outside the message catalogs.
+    Invoke-Check 'node' @('scripts/check-i18n.cjs', '--strict')
     Invoke-Check 'npm' @('run', 'typecheck')
     Invoke-Check 'npm' @('run', 'build')
     Invoke-Check 'npm' @('test')

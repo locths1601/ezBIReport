@@ -20,7 +20,7 @@
     },
     "scope": {
       "type": "string",
-      "pattern": "^(datasets:read|query|artifacts:read|artifacts:execute|export)( (datasets:read|query|artifacts:read|artifacts:execute|export))*$"
+      "pattern": "^(datasets:read|query|artifacts:read|artifacts:execute|export|embed:issue)( (datasets:read|query|artifacts:read|artifacts:execute|export|embed:issue))*$"
     }
   },
   "required": [

@@ -2,8 +2,8 @@
 
     python scripts/generate-hr-dashboard.py
 
-Writes backend/Reporting.Infrastructure/Fixtures/hr-records-dashboard.json, which the Development demo
-publishes at startup and the contract tests validate against artifact.v1.schema.json.
+Writes database/samples/hr/hr-records-dashboard.json. Create it in SQL mode with POST /v1/artifacts;
+the contract tests validate it against artifact.v1.schema.json.
 """
 import json
 from pathlib import Path
@@ -86,6 +86,6 @@ dashboard = {
         {'id': 'hr-movement', 'name': 'Biến động nhân sự', 'widgets': movement},
     ],
 }
-target = ROOT / 'backend/Reporting.Infrastructure/Fixtures/hr-records-dashboard.json'
+target = ROOT / 'database/samples/hr/hr-records-dashboard.json'
 target.write_text(json.dumps(dashboard, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 print(f'Wrote {target.relative_to(ROOT)} ({sum(len(p["widgets"]) for p in dashboard["pages"])} visuals)')

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/embed-token-response.v1.schema.json",
+  "description": "ADR-028: an embed token for one published report or dashboard. Put it in the URL fragment: <DRP base URL><embedUrl>#token=<embedToken>.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "embedToken": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 8192
+    },
+    "tokenType": {
+      "const": "Bearer"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "embedUrl": {
+      "type": "string",
+      "pattern": "^/embed/[^/?#]{1,200}$"
+    },
+    "allowExport": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "embedToken",
+    "tokenType",
+    "expiresAt",
+    "embedUrl",
+    "allowExport"
+  ]
+}

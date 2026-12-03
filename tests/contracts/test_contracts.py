@@ -18,7 +18,7 @@ def validate(name, value):
 
 class ContractTests(unittest.TestCase):
     def test_schemas_are_valid(self):
-        self.assertEqual(49, len(SCHEMAS))
+        self.assertEqual(75, len(SCHEMAS))
         for schema in SCHEMAS.values():
             with self.subTest(schema=schema['$id']):
                 Draft202012Validator.check_schema(schema)
@@ -43,7 +43,7 @@ class ContractTests(unittest.TestCase):
 
     def test_hr_sample_dashboard_fixture(self):
         # TC-HR-11: the seeded "Quản lý hồ sơ nhân sự" dashboard is a valid dashboard v2 artifact on hr.employees.
-        dashboard = json.loads((ROOT / 'backend' / 'Reporting.Infrastructure' / 'Fixtures' / 'hr-records-dashboard.json').read_text(encoding='utf8'))
+        dashboard = json.loads((ROOT / 'database' / 'samples' / 'hr' / 'hr-records-dashboard.json').read_text(encoding='utf8'))
         validate('artifact', dashboard)
         widgets = [w for page in dashboard['pages'] for w in page['widgets']]
         self.assertEqual((3, 18), (len(dashboard['pages']), len(widgets)))
@@ -152,6 +152,54 @@ class ContractTests(unittest.TestCase):
                     {'access_token': 'e' * 40, 'token_type': 'Bearer', 'expires_in': 900, 'scope': 'query', 'refresh_token': 'x'}]:
             with self.subTest(token=bad), self.assertRaises(ValidationError):
                 validate('oauth-token', bad)
+
+    def test_embed_contracts(self):
+        """ADR-028: embed tokens open one artifact; only eq/in locked filters; lifetime 5-720 minutes; no tenant input."""
+        request = json.loads((ROOT / 'examples' / 'embed-token-request.json').read_text(encoding='utf8'))
+        validate('embed-token-request', request)
+        validate('embed-token-request', {'artifactId': 'a'})
+        validate('embed-token-request', {'artifactId': 'a', 'lockedFilters': [{'field': 'department', 'op': 'in', 'value': ['A', 'B']}], 'lockedParameters': [{'name': '@Year', 'value': '2026'}], 'allowExport': False, 'lifetimeMinutes': 720})
+        validate('oauth-token', {'access_token': 'e' * 40, 'token_type': 'Bearer', 'expires_in': 900, 'scope': 'artifacts:read embed:issue'})
+        for bad in [{}, {**request, 'tenantId': 'ezhr'}, {**request, 'lifetimeMinutes': 4}, {**request, 'lifetimeMinutes': 721},
+                    {**request, 'lockedFilters': [{'field': 'department', 'op': 'ne', 'value': 'A'}]},
+                    {**request, 'lockedFilters': [{'field': 'department', 'op': 'eq'}]},
+                    {**request, 'lockedFilters': [{'field': 'd', 'op': 'eq', 'value': 'A'}] * 11},
+                    {**request, 'viewerLabel': 'x' * 101}, {**request, 'viewerLabel': 'a\nb'}, {**request, 'sql': 'select 1'}]:
+            with self.subTest(request=bad), self.assertRaises(ValidationError):
+                validate('embed-token-request', bad)
+        response = json.loads((ROOT / 'examples' / 'embed-token-response.json').read_text(encoding='utf8'))
+        for bad in [{**response, 'embedUrl': 'https://evil.example/embed/x'}, {**response, 'embedUrl': '/embed/x?token=y'}, {**response, 'tokenType': 'Basic'},
+                    {k: v for k, v in response.items() if k != 'allowExport'}, {**response, 'clientSecret': 'drps_x'}]:
+            with self.subTest(response=bad), self.assertRaises(ValidationError):
+                validate('embed-token-response', bad)
+        settings = json.loads((ROOT / 'examples' / 'embed-settings.json').read_text(encoding='utf8'))
+        for bad in [{**settings, 'allowedOrigins': ['https://a.example/path']}, {**settings, 'allowedOrigins': ['ftp://a.example']}, {**settings, 'allowedOrigins': ['*']}]:
+            with self.subTest(settings=bad), self.assertRaises(ValidationError):
+                validate('embed-settings', bad)
+
+    def test_public_link_contracts(self):
+        """ADR-029: the URL secret appears only in the one-time creation response and the anonymous session request."""
+        create = json.loads((ROOT / 'examples' / 'admin-create-public-link.json').read_text(encoding='utf8'))
+        validate('admin-create-public-link', create)
+        validate('admin-create-public-link', {'artifactId': 'a'})
+        link = {'id': 'pl_' + '0' * 32, 'title': 'Turnover', 'artifactId': 'a-' + '0' * 32, 'allowExport': False, 'lockedFilterCount': 0,
+                'createdAt': '2026-11-26T00:00:00Z', 'expiresAt': None, 'revokedAt': None, 'state': 'active'}
+        validate('admin-public-link', link)
+        validate('admin-created-public-link', {'link': link, 'url': '/p/drpl_' + 'A' * 43})
+        validate('public-session-request', {'secret': 'drpl_' + 'A' * 43})
+        validate('public-session', {'embedToken': 'e' * 40, 'tokenType': 'Bearer', 'expiresAt': '2026-11-26T00:15:00Z', 'artifactId': 'a', 'title': 'Turnover'})
+        for bad in [{**link, 'secret': 'drpl_x'}, {**link, 'secretHash': 'x'}, {**link, 'state': 'deleted'}, {**link, 'id': 'client:abc'}]:
+            with self.subTest(link=bad), self.assertRaises(ValidationError):
+                validate('admin-public-link', bad)
+        for bad in [{**create, 'tenantId': 'ezhr'}, {**create, 'title': 'a\nb'}, {**create, 'lockedFilters': [{'field': 'd', 'op': 'ne', 'value': 'A'}]}, {}]:
+            with self.subTest(create=bad), self.assertRaises(ValidationError):
+                validate('admin-create-public-link', bad)
+        for bad in [{'secret': 'x'}, {'secret': 'drps_' + 'A' * 43}, {'secret': 'drpl_' + 'A' * 43, 'artifactId': 'a'}]:
+            with self.subTest(session=bad), self.assertRaises(ValidationError):
+                validate('public-session-request', bad)
+        for bad in [{'link': link, 'url': 'https://evil.example/p/drpl_' + 'A' * 43}, {'link': link}]:
+            with self.subTest(created=bad), self.assertRaises(ValidationError):
+                validate('admin-created-public-link', bad)
 
     def test_runtime_parameters(self):
         """ADR-024: viewer-chosen procedure parameter values and the dataset parameters that allow them."""
@@ -293,3 +341,29 @@ class ContractTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DeleteDependantsTests(unittest.TestCase):
+    """ADR-034: what a permanent delete would take with it. Names and counts only, never data."""
+
+    def test_accepts_an_empty_and_a_populated_dependency_list(self):
+        validate('delete-dependants', {'artifacts': [], 'publicLinkCount': 0, 'publishedArtifactCount': 0})
+        validate('delete-dependants', {
+            'artifacts': [
+                {'id': 'a1', 'name': 'Turnover', 'kind': 'report', 'published': True},
+                {'id': 'a2', 'name': 'Turnover board', 'kind': 'dashboard', 'published': False},
+            ],
+            'publicLinkCount': 2,
+            'publishedArtifactCount': 1,
+        })
+
+    def test_rejects_unknown_fields_missing_counts_and_bad_kinds(self):
+        for value in [
+            {'artifacts': [], 'publicLinkCount': 0, 'publishedArtifactCount': 0, 'rows': []},
+            {'artifacts': [], 'publicLinkCount': 0},
+            {'artifacts': [], 'publicLinkCount': -1, 'publishedArtifactCount': 0},
+            {'artifacts': [{'id': 'a1', 'name': 'X', 'kind': 'dataset', 'published': False}], 'publicLinkCount': 0, 'publishedArtifactCount': 0},
+            {'artifacts': [{'id': 'a1', 'name': 'X', 'kind': 'report'}], 'publicLinkCount': 0, 'publishedArtifactCount': 0},
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                validate('delete-dependants', value)

@@ -26,8 +26,8 @@ is the first priority of the codebase.
 1. [Handoff checklist](#1-handoff-checklist)
 2. [What is built](#2-what-is-built)
 3. [Architecture and repository layout](#3-architecture-and-repository-layout)
-4. [Quick start (Demo mode, no database)](#4-quick-start-demo-mode-no-database)
-5. [SQL Server mode](#5-sql-server-mode)
+4. [Quick start (local SQL Server)](#4-quick-start-local-sql-server)
+5. [SQL Server setup](#5-sql-server-setup)
 6. [Configuration](#6-configuration)
 7. [Tests and verification](#7-tests-and-verification)
 8. [How we work](#8-how-we-work)
@@ -65,6 +65,10 @@ Read this before you copy the folder or start coding.
   - Licence/IP review: all packages are private and `UNLICENSED`.
   - The new dependency Swashbuckle.AspNetCore.SwaggerUI.
   - PO acceptance of every ticket.
+- **Running DRP needs a SQL Server.** Demo mode was removed on 2026-11-25
+  (ADR-027 in [DECISIONS.md](docs/DECISIONS.md)). HTTP, auth and
+  tenant-isolation tests now live only in the SQL suite, which reports
+  `NOT RUN` without a disposable SQL Server.
 - **`upstream/superset/`** is a reference clone of Apache Superset used for the
   [gap analysis](docs/GAP_ANALYSIS.md). DRP code does not depend on it.
 
@@ -73,7 +77,7 @@ Read this before you copy the folder or start coding.
 | Area | Ticket / ADR | State |
 |---|---|---|
 | Signed JWT tenant context, enrollment, negative tests | TASK-003 | Implemented, in review |
-| SQL metadata DB, catalog, tenant routing, migrations 001–012 | TASK-004, ADR-014 | Implemented, in review |
+| SQL metadata DB, catalog, tenant routing, migrations 001–016 | TASK-004, ADR-014 | Implemented, in review |
 | Dataset draft → validate → publish (immutable versions) | TASK-005, ADR-015 | Implemented, in review |
 | Bounded, parameterized query execution (Query DSL) | TASK-006 | Implemented, in review |
 | Excel `.xlsx` snapshot import with lineage | TASK-007, ADR-016 | Implemented, in review |
@@ -91,7 +95,8 @@ Read this before you copy the folder or start coding.
 **Next work**, in [backlog](docs/BACKLOG.md) order:
 
 1. **TASK-014**: tenant isolation E2E, revoke and permission journeys, export
-   tests in SQL mode.
+   tests against SQL Server (the earlier browser E2E suite ran on Demo mode and
+   was removed, so it starts from scratch).
 2. **TASK-010**: finish with an isolated export worker and short-lived private
    storage.
 3. **TASK-026 follow-ups**: SQL suite checks for migrations 011/012; "Try it
@@ -123,29 +128,33 @@ Other systems (OAuth) ┘        │                 │
 | `backend/Reporting.Api` | HTTP composition, authentication, endpoints, `/docs` |
 | `backend/Reporting.Contracts` | Wire DTOs: `Models.cs`, `AdminModels.cs`, `IdentityModels.cs` |
 | `backend/Reporting.Core` | Validation, access policy and ports. It never references Infrastructure. |
-| `backend/Reporting.Infrastructure` | SQL repositories, tenant router, Excel reader, identity, Demo store |
+| `backend/Reporting.Infrastructure` | SQL repositories, tenant router, Excel reader, identity |
 | `backend/Reporting.Rendering` | Report and dashboard PDF/XLSX writers |
 | `backend/Reporting.Migrations` | Migration CLI (`apply`, `create-admin`) |
-| `backend/Reporting.SmokeTests`, `.AuthTests`, `.SqlTests` | Executable test suites |
+| `backend/Reporting.SmokeTests`, `.SqlTests` | Executable test suites: in-process smoke checks; real SQL with HTTP, auth and tenant isolation |
 | `database/migrations` | Metadata migrations `NNN_*.sql` with `.down.sql` rollbacks |
 | `contracts` | JSON Schemas `*.v1.schema.json` and `openapi.v1.yaml`, the wire source of truth |
 | `packages/contracts`, `packages/client`, `packages/react-sdk` | TS types, HTTP client (`ReportingClient`, `DrpSession`), UI components |
 | `apps/studio`, `apps/host-demo` | Standalone Studio and embedded reference host |
-| `examples`, `tests/contracts`, `tests/e2e` | Contract examples and attack payloads, contract tests, Playwright |
+| `examples`, `tests/contracts`, `tests/fixtures` | Contract examples and attack payloads, contract tests, expected sample totals |
+| `database/samples/hr` | Synthetic HR tenant script and the HR sample dashboard definition |
 | `docs`, `rules` | Product, architecture, tickets, ADRs; engineering guardrails |
 
-## 4. Quick start (Demo mode, no database)
+## 4. Quick start (local SQL Server)
 
-Demo mode uses in-memory fixtures (sales orders and an HR sample) and a public
-development token. Nothing persists after the API stops. Demo auth and the Demo
-store refuse to start outside the Development environment.
+DRP has one runtime mode: metadata in SQL Server (`DRP_Metadata`) and JWT
+authentication. There is no in-memory or demo mode, so a local run needs a SQL
+Server you may use for a development `DRP_Metadata` (never a production
+database). The API refuses to start without `Metadata:ConnectionString` and an
+HTTPS `Authentication:Issuer` and `Authentication:Audience`.
 
 **Prerequisites:**
 
 - .NET SDK 10.0.100+ (`global.json`)
 - Node.js 22.12+ (24 recommended) and npm 10+
 - Python 3.12
-- PowerShell 7 (`pwsh`)
+- PowerShell 7 (`pwsh`) or Windows PowerShell 5.1
+- A development SQL Server (SQL Server 2022 or Azure SQL Edge)
 
 Install, from the repository root:
 
@@ -156,14 +165,19 @@ python -m venv .venv
 dotnet build backend/Reporting.Api/Reporting.Api.csproj -m:1 -nr:false
 ```
 
+Then do the one-time setup: a signing key, the metadata connection string in
+.NET user secrets, a migrated `DRP_Metadata` with a first administrator, and
+`connections.json` ([section 5](#5-sql-server-setup) and
+[BUILD.md §6](docs/BUILD.md#6-run-and-debug-in-an-ide)).
+
 Run, with each command in its own terminal:
 
 ```powershell
-dotnet run --project backend/Reporting.Api
+dotnet run --project backend/Reporting.Api     # default profile "Reporting.Api (local SQL)"
 ```
 
 ```powershell
-npm run dev:studio
+npm run dev
 ```
 
 ```powershell
@@ -172,23 +186,29 @@ npm run dev:host
 
 | URL | What |
 |---|---|
-| http://localhost:5173 | Studio. It shows a "DEVELOPMENT DEMO" pill and onboarding tours on first visit. |
-| http://localhost:5174 | Host demo, the embedded SDK. Deep link with `?artifact=<id>`. |
-| http://127.0.0.1:5050/health | Anonymous health check. Every `/v1` route needs a token. |
+| http://localhost:5173 | Studio. It shows the DRP sign-in page (or "Use an access token instead") and onboarding tours on first visit. |
+| http://localhost:5174 | Host demo, the embedded SDK. It asks for a DRP access token, keeps it in memory only and offers Disconnect. Deep link with `?artifact=<id>`. |
+| http://127.0.0.1:5050/health | Anonymous health check, `{"status":"ok","mode":"sql-metadata"}`. Every `/v1` route needs a token. |
 | http://127.0.0.1:5050/docs | Interactive API reference (Swagger UI) |
 
 Both shells proxy `/v1` to `127.0.0.1:5050`, and all servers bind to loopback
-only. Claude Code users can start the same servers with the `api-demo`,
+only. To run and debug from Visual Studio or VS Code (F5), see
+[BUILD.md §6](docs/BUILD.md#6-run-and-debug-in-an-ide). Claude Code users can start the same servers with the `api-sql`,
 `studio` and `host-demo` entries in `.claude/launch.json`.
 
-**Smoke journey:**
+**Smoke journey** (with the HR sample from
+[database/samples/hr](database/samples/hr/README.md) in a disposable tenant
+database):
 
-1. In Studio, pick *Sample orders*, group by Region and sum Revenue.
-2. Refresh the preview. It should show North 300, South 200, total 500.
-3. Save the draft, publish it and open *View published*.
-4. Open the host demo. The same report is in its library.
+1. Sign in to Studio as the administrator.
+2. Under **Data sources**, register the connection, approve the view and
+   publish the dataset `hr.employees`.
+3. Build a report on it, refresh the preview, save the draft, publish it and
+   open *View published*.
+4. Open the host demo with an access token for the same workspace. The same
+   report is in its library.
 
-## 5. SQL Server mode
+## 5. SQL Server setup
 
 Real persistence, JWT authentication and live tenant data. Step-by-step guide:
 [DEVELOPMENT_SETUP §3](docs/DEVELOPMENT_SETUP.md). Outline:
@@ -200,18 +220,21 @@ Real persistence, JWT authentication and live tenant data. Step-by-step guide:
    $env:DRP_METADATA_CONNECTION_STRING = "<admin connection, Encrypt=True>"
    dotnet run --project backend/Reporting.Migrations -- apply
    ```
-2. Configure the API with `Store__Mode=SqlServer`, `Authentication__Mode=Jwt`,
-   the issuer and audience, and `Metadata__ConnectionString` as the
-   least-privilege `drp_runtime` login. Add `Identity__*` for DRP sign-in.
-3. Create the first administrator. The temporary password is printed once.
+2. Configure the API with the issuer and audience, and
+   `Metadata__ConnectionString` as the least-privilege `drp_runtime` login. Add
+   `Identity__*` for DRP sign-in. The local launch profile sets everything
+   except the connection string, which goes in .NET user secrets.
+3. Create the first administrator. The temporary password is printed once. For
+   the local profile, set `$env:DRP_IDENTITY_ISSUER = 'https://drp-local.test/'`
+   first.
    ```powershell
    dotnet run --project backend/Reporting.Migrations -- create-admin <tenantId> <appId> <loginName> "<Display name>"
    ```
 4. Copy `backend/Reporting.Api/connections.example.json` to `connections.json`
    (git-ignored) and add one entry per tenant database. Edits reload without a
    restart ([ADR-022](docs/adr/ADR-022-connections-file.md)).
-5. Run Studio with `VITE_DRP_AUTH_MODE=jwt` to get the DRP sign-in page. Then
-   register the source under **Data sources** and publish a dataset.
+5. Sign in to Studio, register the source under **Data sources** and publish a
+   dataset.
 
 Details: [METADATA.md](docs/METADATA.md) (schema, roles, rollback) and
 [AUTH.md](docs/AUTH.md) (JWT, accounts, API clients, grants).
@@ -224,34 +247,37 @@ environment variables or use a secret manager. Main switches:
 
 | Key | Values |
 |---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Development` selects Demo-friendly `appsettings.Development.json` |
-| `Authentication__Mode` | `None` (default, every `/v1` call returns 401), `Demo` (Development only), `Jwt` |
-| `Store__Mode` | `Demo` (in-memory) or `SqlServer` (requires `Jwt`) |
+| `ASPNETCORE_ENVIRONMENT` | `Development` loads .NET user secrets and allows `Metadata__AllowInsecureDevelopment` |
+| `Metadata__ConnectionString` | Required. The `drp_runtime` login to `DRP_Metadata` |
+| `Authentication__Issuer`, `Authentication__Audience` | Required. HTTPS issuer and audience of accepted JWTs |
 | `Identity__Enabled` | DRP's own accounts and tokens (ADR-026) |
 | `ApiDocs__Enabled` | `false` hides `/docs` |
-| `CorsSettings__AllowedOrigins__N` | HTTPS origins. Base configuration allows none. |
-| `VITE_DRP_AUTH_MODE` | Studio: `demo` (default in dev) or `jwt` |
+| `CorsSettings__AllowedOrigins__N` | `http://` or `https://` origins of host apps that call the API from the browser (HTTP logs a startup warning). Base configuration allows none. |
+| `VITE_DRP_API_BASE_URL` | Studio: API origin. Empty means same origin or the Vite `/v1` proxy. |
 
-Startup fails closed on any invalid or out-of-range value, an insecure SQL
-connection, or a metadata schema version other than the one the code expects.
+Startup fails closed on a missing metadata connection string or issuer/audience,
+any invalid or out-of-range value, an insecure SQL connection, or a metadata
+schema version other than the one the code expects.
 
 ## 7. Tests and verification
 
 | Command | Runs |
 |---|---|
-| `pwsh -NoProfile -File scripts/Verify.ps1` (or `npm run verify`) | **The gate**: Python contract tests → .NET build → C# contract parity → smoke → signed-JWT auth → SQL suite (only if configured) → typecheck → build → Vitest. It stops at the first failure. |
-| `npm run test:e2e` | Playwright journeys. They start the Demo API and shells if they are absent. This is not part of the gate. |
-| `npm run test:sql` | Real SQL suite. It needs `DRP_SQL_TEST_ADMIN_CONNECTION` to a **disposable** server, and creates and drops only `DRP_Task004_*` databases. |
-| `npm run test:contracts`, `test:backend`, `test:auth`, `npm test` | Single suites for fast loops |
+| `pwsh -NoProfile -File scripts/Verify.ps1` (or `npm run verify`) | **The gate**: Python contract tests → .NET build → C# contract parity → smoke → SQL suite (only if configured) → typecheck → build → Vitest. It stops at the first failure. |
+| `npm run test:sql` | Real SQL suite, the only place HTTP, auth and tenant-isolation behaviour is tested. It needs `DRP_SQL_TEST_ADMIN_CONNECTION` to a **disposable** server, and creates and drops only `DRP_Task004_*` databases. |
+| `npm run test:contracts`, `test:backend`, `npm test` | Single suites for fast loops (`test:backend` is the in-process smoke suite) |
 | `npm audit --audit-level=high` | Dependency advisories (CI runs it) |
 
-**Last recorded run (2026-11-25):**
+**Last recorded run (2026-11-26):**
 
-- Gate exit 0: Python contracts 25, C# contracts 76, smoke 342, auth 210,
-  Vitest 168 (20 files).
-- Playwright 20/20.
-- **SQL suite: NOT RUN** since migrations 007–012. Its last recorded pass is
-  from 2026-11-07, 294 checks.
+- Gate exit 0: Python contracts 26, C# contracts 84, smoke 205, Vitest 176
+  (21 files).
+- **SQL suite: PASS, 373 checks** (2026-11-26, local SQL Server Express 2022 with
+  `DRP_SQL_TEST_ADMIN_CONNECTION` set; the suite creates and drops only
+  `DRP_Task004_*` databases).
+- There is no separate auth suite and no browser E2E suite any more; both ran
+  on Demo mode and were removed with it (ADR-027 in
+  [DECISIONS.md](docs/DECISIONS.md)).
 
 Counts drift as tests are added, so re-run instead of trusting them.
 `.github/workflows/verify.yml` defines the Windows gate job and a separate Linux
@@ -318,16 +344,18 @@ even without Claude.
 | Build or change a screen | `packages/react-sdk/src`, `ui/` primitives, `--drp-*` tokens in `styles.css` | [rules/05](rules/05_UI_UX_QUALITY.md), [drp-ui-ux](.claude/skills/drp-ui-ux/SKILL.md) |
 | Embed DRP in a host app | `@drp/client` + `@drp/react-sdk` with a `getAccessToken` callback | [SDK guide](docs/SDK-INTEGRATION-GUIDE.md), [react-sdk README](packages/react-sdk/README.md) |
 | Fix a bug | Root cause first, then a regression test | [rules/04](rules/04_BUG_FIX_RCA.md) |
+| Build and deploy to IIS | `scripts/Publish-Iis.ps1` builds one IIS site (API in-process + Studio in `wwwroot`) and the migration tool | [BUILD.md](docs/BUILD.md), [DEPLOYMENT_IIS.md](docs/DEPLOYMENT_IIS.md) |
 
 ## 10. Documentation map
 
 | Start here | Then |
 |---|---|
 | [PROJECT.md](docs/PROJECT.md): scope, locked decisions, non-goals | [PRD.md](docs/PRD.md): user stories `US-*` and acceptance criteria |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md): modules and flows | [DECISIONS.md](docs/DECISIONS.md) and [docs/adr/](docs/adr): ADR-012 to ADR-026 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md): modules and flows | [DECISIONS.md](docs/DECISIONS.md) and [docs/adr/](docs/adr): ADR-012 to ADR-029 |
 | [BACKLOG.md](docs/BACKLOG.md): priorities and status | `docs/TASK-*.md`: one file per ticket (there is no `tasks/` folder) |
 | [CONTRACTS.md](docs/CONTRACTS.md): wire contract rules | [METADATA.md](docs/METADATA.md), [AUTH.md](docs/AUTH.md), [MULTI_TENANCY.md](docs/MULTI_TENANCY.md) |
 | [DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md): setup in depth | [DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md): per-feature log with evidence |
+| [BUILD.md](docs/BUILD.md): build, run in Visual Studio / VS Code, verify and package | [DEPLOYMENT_IIS.md](docs/DEPLOYMENT_IIS.md): install and upgrade on IIS; `.env.example`: every configuration key |
 | [docs/ux/](docs/ux): screen blueprints, states, copy, accessibility | [docs/test-cases/](docs/test-cases): acceptance test cases |
 
 Files named `*-EXECUTION.md`, `CODEBASE-REVIEW-*.md` and `SPRINT-0-EXECUTION.md`
@@ -340,9 +368,8 @@ date.
 |---|---|
 | `MSB3027` / `MSB3026`: file locked by `Reporting.Api` | A running API holds its DLLs. Stop it (`Stop-Process -Name Reporting.Api`) or use the gate, which builds into `.local/verify-build/`. |
 | Port 5050, 5173 or 5174 is busy | `Get-NetTCPConnection -LocalPort 5050` to find the owner |
-| Playwright fails fast naming a server | A SQL-mode API or JWT Studio is running on 5050/5173. Stop it, because E2E needs the Demo servers. |
-| API refuses to start in SQL mode | Usually the metadata schema version doesn't match the code (apply the migrations), an unencrypted connection, or Demo auth outside Development |
-| Every `/v1` call returns 401 | `Authentication__Mode` is unset (`None`), or the token's issuer/audience is wrong |
+| API refuses to start | Usually `Metadata:ConnectionString` is missing (set the user secret), the issuer/audience is missing or not HTTPS, the metadata schema version doesn't match the code (apply the migrations), or the connection is unencrypted |
+| Every `/v1` call returns 401 | The token's issuer or audience does not match `Authentication__Issuer` / `Authentication__Audience`, or the token expired |
 | Strict CSP host breaks popups or charts | Radix and ECharts need inline styles to be allowed |
 
 ## Licence

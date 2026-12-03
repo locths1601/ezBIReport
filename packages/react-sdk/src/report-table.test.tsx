@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import type { DatasetDefinition, QueryMeasure, QueryResult } from '@drp/contracts';
 import { ReportTable } from './report-table';
+import { LocaleProvider } from './i18n/core';
 
 const dataset: DatasetDefinition = {
   schemaVersion: 1,
@@ -73,5 +74,39 @@ describe('ReportTable', () => {
     expect(document.querySelectorAll('.drp-summary-row')).toHaveLength(0);
     expect(screen.queryByText('Grand total')).toBeNull();
     expect(screen.getByText('Preview limit reached. Refine the report to see a complete result.')).toBeTruthy();
+  });
+
+  it('uses curated dataset field labels for unaliased measure columns instead of raw server fallbacks', () => {
+    render(<ReportTable
+      result={{
+        columns: [
+          { id: 'region', label: 'Region', dataType: 'string' },
+          { id: 'count_revenue', label: 'count Revenue', dataType: 'integer' },
+        ],
+        rows: [{ region: 'North', count_revenue: 12 }],
+        hasMore: false,
+      }}
+      dataset={dataset}
+      measures={[{ field: 'revenue', aggregation: 'count' }]}
+      formats={[]}
+    />);
+    expect(screen.getByRole('columnheader', { name: 'Revenue' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'count Revenue' })).toBeNull();
+  });
+});
+
+describe('ReportTable in Vietnamese (ADR-033)', () => {
+  it('labels totals in Vietnamese and formats numbers for vi-VN', () => {
+    render(<LocaleProvider locale="vi"><ReportTable result={result} dataset={dataset} measures={measures}
+      formats={[{ columnId: 'drp_m_0', format: 'number', decimalPlaces: 2 }]}
+      grouping={{ field: 'region', showSubtotals: true, showGrandTotal: true }} /></LocaleProvider>);
+    expect(screen.getByText('Tổng phụ Region · North')).toBeTruthy();
+    expect(screen.getByText('Tổng cộng')).toBeTruthy();
+    expect(screen.getByText('175,00')).toBeTruthy();
+  });
+
+  it('shows the empty state in Vietnamese', () => {
+    render(<LocaleProvider locale="vi"><ReportTable result={{ ...result, rows: [] }} dataset={dataset} measures={measures} formats={[]} /></LocaleProvider>);
+    expect(screen.getByRole('heading', { name: 'Không có dữ liệu phù hợp' })).toBeTruthy();
   });
 });

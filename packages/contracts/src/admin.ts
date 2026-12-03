@@ -36,8 +36,8 @@ export interface ExcelImportResponse {
 }
 
 // ADR-021: data source catalog. No secret values, connection strings, server or database input.
-export type DataSourceKind = 'sqlServer' | 'developmentFixture';
-export type DataSourceCredential = 'configured' | 'missing' | 'notRequired';
+export type DataSourceKind = 'sqlServer';
+export type DataSourceCredential = 'configured' | 'missing';
 export interface DataSourceSummary {
   alias: string;
   kind: DataSourceKind;
@@ -48,17 +48,39 @@ export interface DataSourceSummary {
   excelImportConfigured: boolean;
   approvedViewCount: number;
   datasetCount: number;
+  /** ADR-031: optional friendly name and description; the alias stays the identifier. */
+  displayName: string | null;
+  description: string | null;
+  lastTest: DataSourceLastTest | null;
+  /** The caller's access: use (read, build datasets), manage (this source), all (every source, register, access lists). */
+  yourAccess: DataSourceAccessLevel;
 }
+export type DataSourceAccessLevel = 'use' | 'manage' | 'all';
+export interface DataSourceLastTest { status: 'healthy' | 'unavailable'; testedAt: string }
 export interface DataSourceDataset { datasetId: string; name: string; status: 'Draft' | 'Validated' | 'Published'; publishedVersion: number | null; draftId: string | null }
 /** ADR-023: the kind of database object a dataset reads from. */
 export type SourceObjectType = 'view' | 'table' | 'procedure'
 export interface DataSourceView { id: string; name: string; schemaName: string; objectName: string; objectType: SourceObjectType; origin: 'view' | 'excelSnapshot'; datasets: DataSourceDataset[] }
 export interface DataSourceDetails { source: DataSourceSummary; views: DataSourceView[] }
 export interface SourceSecretReference { reference: string; kind: 'reader' | 'import'; inUse: boolean }
-export interface RegisterDataSourceRequest { alias: string; secretReference: string; importSecretReference?: string | null }
-export interface UpdateDataSourceRequest { enabled: boolean }
+export interface RegisterDataSourceRequest { alias: string; secretReference: string; importSecretReference?: string | null; displayName?: string | null; description?: string | null }
+/** ADR-031: omitted fields stay unchanged; an empty displayName or description clears it. Alias, server and database never change. */
+export interface UpdateDataSourceRequest { enabled?: boolean; displayName?: string; description?: string; secretReference?: string; importSecretReference?: string }
+export type DataSourceGrantAccess = 'use' | 'manage';
+export interface DataSourcePerson { userId: string; loginName: string; displayName: string }
+export interface DataSourceGrant extends DataSourcePerson { access: DataSourceGrantAccess }
+/** ADR-031: who may use or manage one source. allSources manage every source; candidates are the other Data Engineers. */
+export interface DataSourceGroupGrant { groupId: string; name: string; access: DataSourceGrantAccess }
+export interface DataSourceAccess { grants: DataSourceGrant[]; allSources: DataSourcePerson[]; candidates: DataSourcePerson[]; groups: DataSourceGroupGrant[] }
+export interface UpdateDataSourceAccessRequest { grants: { userId: string; access: DataSourceGrantAccess }[] }
+export interface DataSourceActivity { occurredAt: string; action: string; actor: string | null; detail: string | null }
 export interface DataSourceTestResult { status: 'healthy' | 'unavailable'; checkedAt: string; message: string }
 export interface ProcedureParameterInfo { name: string; dataType: 'string' | 'integer' | 'decimal' | 'date' }
 export interface ProcedureArgument { name: string; value: string }
 export interface ViewCandidate { schemaName: string; objectName: string; objectType: SourceObjectType; columnCount: number; approved: boolean; parameters?: ProcedureParameterInfo[] }
+/** ADR-035 D1: rename an approved object; a procedure's defaults only while no dataset uses it. */
+export interface UpdateApprovedViewRequest { name: string; parameters?: ProcedureArgument[] }
+/** ADR-035 D2: what stops an approved object from being removed. Empty means it can be. */
+export interface ApprovedViewDependantDataset { datasetId: string; name: string; published: boolean }
+export interface ApprovedViewDependants { datasets: ApprovedViewDependantDataset[]; excelSnapshotCount: number }
 export interface RegisterApprovedViewRequest { schemaName: string; objectName: string; name: string; objectType?: SourceObjectType; parameters?: ProcedureArgument[] }

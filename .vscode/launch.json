@@ -1,0 +1,49 @@
+{
+  // Run and debug DRP from VS Code / Cursor. Guide: docs/BUILD.md section 6.
+  // Pick "API + Studio" in Run and Debug and press F5.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Same settings as Properties/launchSettings.json. Metadata:ConnectionString comes from
+      // `dotnet user-secrets` (never from this file).
+      "name": "API",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build: API",
+      "program": "${workspaceFolder}/backend/Reporting.Api/bin/Debug/net10.0/Reporting.Api.dll",
+      "args": ["--urls", "http://127.0.0.1:5050"],
+      "cwd": "${workspaceFolder}/backend/Reporting.Api",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Authentication__Issuer": "https://drp-local.test/",
+        "Authentication__Audience": "drp-local",
+        "Identity__Enabled": "true",
+        "Identity__Issuer": "https://drp-local.test/",
+        "Identity__SigningKeyPath": "${workspaceFolder}/.local/sql-dev/jwt-private.pem",
+        "Metadata__AllowInsecureDevelopment": "true",
+        "Query__CommandTimeoutSeconds": "30"
+      },
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Studio: Edge",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/apps/studio",
+      "preLaunchTask": "dev: Studio"
+    },
+    {
+      "name": "Host demo: Edge",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5174",
+      "webRoot": "${workspaceFolder}/apps/host-demo",
+      "preLaunchTask": "dev: host demo"
+    }
+  ],
+  "compounds": [
+    { "name": "API + Studio", "configurations": ["API", "Studio: Edge"], "stopAll": true }
+  ]
+}

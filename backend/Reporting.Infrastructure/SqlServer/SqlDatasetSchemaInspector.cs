@@ -17,7 +17,7 @@ namespace Reporting.Infrastructure.SqlServer;
 public sealed class SqlDatasetSchemaInspector(SqlMetadataConnectionFactory factory, IConnectionSecretProvider secrets, bool allowInsecureDevelopment = false)
 {
     private readonly SqlSourceConnectionOpener sourceConnections = new(factory, secrets, allowInsecureDevelopment);
-    public const int MaxColumns = 100;
+    public const int MaxColumns = 200;
     /// <summary>Time limit for the one approval-time run of a procedure whose result cannot be described.</summary>
     public const int CaptureTimeoutSeconds = 30;
 
@@ -91,7 +91,7 @@ public sealed class SqlDatasetSchemaInspector(SqlMetadataConnectionFactory facto
         }
 
         command.CommandText = """
-            SELECT TOP(101) c.column_id,c.name,t.name,c.max_length,c.precision,c.scale,c.is_nullable,t.is_user_defined,t.is_assembly_type
+            SELECT TOP(201) c.column_id,c.name,t.name,c.max_length,c.precision,c.scale,c.is_nullable,t.is_user_defined,t.is_assembly_type
             FROM sys.columns c JOIN sys.types t ON t.user_type_id=c.user_type_id WHERE c.object_id=@ObjectId ORDER BY c.column_id;
             """;
         await using var columnsReader = await command.ExecuteReaderAsync(cancellationToken);
@@ -178,7 +178,7 @@ public sealed class SqlDatasetSchemaInspector(SqlMetadataConnectionFactory facto
     {
         // Describes the first result set from metadata; the procedure is not executed.
         command.CommandText = """
-            SELECT TOP(101) d.column_ordinal,d.name,d.system_type_name,d.max_length,d.precision,d.scale,d.is_nullable,d.error_number,d.is_hidden,
+            SELECT TOP(201) d.column_ordinal,d.name,d.system_type_name,d.max_length,d.precision,d.scale,d.is_nullable,d.error_number,d.is_hidden,
                    TYPE_NAME(d.system_type_id)
             FROM sys.dm_exec_describe_first_result_set_for_object(@ObjectId,0) d
             ORDER BY d.column_ordinal;
@@ -194,9 +194,11 @@ public sealed class SqlDatasetSchemaInspector(SqlMetadataConnectionFactory facto
             var name = reader.GetString(1);
             if (name.Length is 0 or > 128 || name.Any(char.IsControl) || !names.Add(name)) throw InvalidSource(publishedDataset);
             var sqlType = reader.GetString(9);
+            var isBit = sqlType == "bit"; // a procedure result lands in the capture table, where bit becomes tinyint 0/1
+            if (isBit) sqlType = "tinyint";
             var dataType = LogicalType(sqlType) ?? throw InvalidSource(publishedDataset);
             var ordinal = reader.GetInt32(0);
-            columns.Add(new(ordinal, "c" + ordinal, name, sqlType, dataType, reader.GetInt16(3), reader.GetByte(4), reader.GetByte(5),
+            columns.Add(new(ordinal, "c" + ordinal, name, sqlType, dataType, isBit ? (short)1 : reader.GetInt16(3), isBit ? (byte)3 : reader.GetByte(4), reader.GetByte(5),
                 reader.IsDBNull(6) || reader.GetBoolean(6)));
         }
         if (columns.Count == 0) throw InvalidSource(publishedDataset);

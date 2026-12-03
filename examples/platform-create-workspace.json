@@ -1,0 +1,10 @@
+{
+  "tenantId": "acme",
+  "tenantName": "Acme Corporation",
+  "appId": "studio",
+  "firstAdmin": {
+    "loginName": "acme.admin",
+    "displayName": "Acme Administrator",
+    "email": "admin@acme.example"
+  }
+}

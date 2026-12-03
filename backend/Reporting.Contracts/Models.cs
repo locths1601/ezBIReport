@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Reporting.Contracts;
 
+// ADR-034: what a permanent delete would take with it. Names and counts only; never report data.
+public sealed record DeleteDependantArtifact(string Id, string Name, string Kind, bool Published);
+public sealed record DeleteDependants(IReadOnlyList<DeleteDependantArtifact> Artifacts, int PublicLinkCount, int PublishedArtifactCount);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DatasetField(string Id, string Label, string DataType, string Role, IReadOnlyList<string> AllowedAggregations, bool Filterable, bool Sortable);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

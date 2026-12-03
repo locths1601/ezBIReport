@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using Reporting.Contracts;
 using Reporting.Core;
+using Reporting.Infrastructure.Identity;
 
 namespace Reporting.Infrastructure.SqlServer;
 
@@ -10,26 +11,36 @@ namespace Reporting.Infrastructure.SqlServer;
 /// stay on the server; the API returns aliases, server/database names, states and counts only.
 /// Every statement is parameterized and scoped to the validated tenant and app.
 /// </summary>
-public sealed class SqlDataSourceAdminService(
+public sealed partial class SqlDataSourceAdminService(
     SqlMetadataConnectionFactory factory,
     IConnectionSecretProvider secrets,
     Func<SourceSecretAssignments> currentAssignments,
-    bool allowInsecureDevelopment = false) : IDataSourceAdminService
+    bool allowInsecureDevelopment = false,
+    string? drpIssuer = null) : IDataSourceAdminService
 {
-    public SqlDataSourceAdminService(SqlMetadataConnectionFactory factory, IConnectionSecretProvider secrets, SourceSecretAssignments assignments, bool allowInsecureDevelopment = false)
-        : this(factory, secrets, () => assignments, allowInsecureDevelopment) { }
+    public SqlDataSourceAdminService(SqlMetadataConnectionFactory factory, IConnectionSecretProvider secrets, SourceSecretAssignments assignments, bool allowInsecureDevelopment = false, string? drpIssuer = null)
+        : this(factory, secrets, () => assignments, allowInsecureDevelopment, drpIssuer) { }
 
     private readonly SqlSourceConnectionOpener sourceConnections = new(factory, secrets, allowInsecureDevelopment);
     private readonly SqlDatasetSchemaInspector schema = new(factory, secrets, allowInsecureDevelopment);
     private const int MaxSources = 200;
     private const int MaxCandidates = 2000; // per object type
+    private const int MaxPeople = 1000;
+    private const int MaxActivity = 100;
 
     private static PlatformException Hidden() => DataSourceRules.Hidden();
     private static PlatformException Unavailable() => new(503, "metadata_unavailable", "Reporting metadata is unavailable.");
     private static PlatformException Conflict(string code, string message) => new(409, code, message);
     private static bool Bounded(string? value, int max) => value is not null && value.Length <= max && !value.Any(char.IsControl);
 
-    private sealed record SourceRow(string Alias, string SecretReference, string ServerName, string DatabaseName, bool Enabled, string? ImportSecretReference);
+    /// <summary>ADR-031: what the caller needs on one source.</summary>
+    private enum Need { Use, Manage, All }
+
+    /// <summary>The caller's Data Engineer membership. <c>AllSources</c> is CanManageSources (every source, register, access lists).</summary>
+    private sealed record Caller(Guid MembershipId, bool AllSources);
+
+    private sealed record SourceRow(string Alias, string SecretReference, string ServerName, string DatabaseName, bool Enabled, string? ImportSecretReference,
+        string? DisplayName, string? Description, string? LastTestStatus, DateTime? LastTestedAt, bool CanManage);
 
     private static void Identity(RequestContext c)
     {
@@ -44,18 +55,20 @@ public sealed class SqlDataSourceAdminService(
         command.Parameters.Add("@AppId", SqlDbType.NVarChar, 64).Value = c.AppId;
         command.Parameters.Add("@Issuer", SqlDbType.NVarChar, 256).Value = c.Issuer;
         command.Parameters.Add("@Subject", SqlDbType.NVarChar, 256).Value = c.UserId;
+        command.Parameters.Add("@DrpIssuer", SqlDbType.NVarChar, 256).Value = (object?)drpIssuer ?? DBNull.Value;
         return command;
     }
 
-    private async Task<T> Transaction<T>(RequestContext context, bool manage, Func<SqlConnection, SqlTransaction, Task<T>> action, CancellationToken ct)
+    private async Task<T> Transaction<T>(RequestContext context, bool allSources, Func<SqlConnection, SqlTransaction, Caller, Task<T>> action, CancellationToken ct)
     {
         Identity(context);
         try
         {
             await using var connection = await factory.OpenAsync(ct);
             await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            await Authorize(connection, transaction, context, manage, ct);
-            var result = await action(connection, transaction);
+            var caller = await Authorize(connection, transaction, context, ct);
+            if (allSources && !caller.AllSources) throw Hidden();
+            var result = await action(connection, transaction, caller);
             await transaction.CommitAsync(ct);
             return result;
         }
@@ -64,37 +77,56 @@ public sealed class SqlDataSourceAdminService(
         catch (SqlException) { throw Unavailable(); }
     }
 
-    // Reading the catalog needs CanDiscover; registering, enabling and browsing views needs CanManageSources.
-    private async Task Authorize(SqlConnection connection, SqlTransaction transaction, RequestContext c, bool manage, CancellationToken ct)
+    // Every route needs CanDiscover. Which sources the caller sees and manages comes from drp.EffectiveDataSourceGrants (ADR-031).
+    private async Task<Caller> Authorize(SqlConnection connection, SqlTransaction transaction, RequestContext c, CancellationToken ct)
     {
         const string sql = """
-            SELECT p.CanDiscover,p.CanManageSources
-            FROM drp.DatasetAuthorPermissions p WITH(UPDLOCK,HOLDLOCK)
+            SELECT p.CanDiscover,p.CanManageSources,m.MembershipId
+            FROM drp.EffectiveMembershipCapabilities p
             JOIN drp.Memberships m WITH(UPDLOCK,HOLDLOCK) ON m.TenantId=p.TenantId AND m.AppId=p.AppId AND m.MembershipId=p.MembershipId AND m.IsEnabled=1
             JOIN drp.ApplicationTenants e WITH(UPDLOCK,HOLDLOCK) ON e.TenantId=m.TenantId AND e.AppId=m.AppId AND e.IsEnabled=1
             JOIN drp.Tenants t WITH(UPDLOCK,HOLDLOCK) ON t.TenantId=m.TenantId AND t.IsEnabled=1
             JOIN drp.Applications a WITH(UPDLOCK,HOLDLOCK) ON a.AppId=m.AppId AND a.IsEnabled=1
-            WHERE p.TenantId=@TenantId AND p.AppId=@AppId AND p.IsEnabled=1 AND m.Issuer=@Issuer AND m.Subject=@Subject
+            WHERE p.TenantId=@TenantId AND p.AppId=@AppId AND m.Issuer=@Issuer AND m.Subject=@Subject
               AND DATALENGTH(m.Issuer)=DATALENGTH(@Issuer) AND DATALENGTH(m.Subject)=DATALENGTH(@Subject)
               AND DATALENGTH(m.TenantId)=DATALENGTH(@TenantId) AND DATALENGTH(m.AppId)=DATALENGTH(@AppId)
             """;
         await using var command = Command(connection, transaction, c, sql);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct) || !reader.GetBoolean(0) || manage && !reader.GetBoolean(1)) throw Hidden();
+        if (!await reader.ReadAsync(ct) || !reader.GetBoolean(0)) throw Hidden();
+        var caller = new Caller(reader.GetGuid(2), reader.GetBoolean(1));
         if (await reader.ReadAsync(ct)) throw Hidden();
+        return caller;
     }
 
-    private async Task<SourceRow> Source(SqlConnection connection, SqlTransaction transaction, RequestContext c, string alias, CancellationToken ct, bool lockRow = false)
+    private const string SourceColumns = "s.Alias,s.SecretReference,s.ServerName,s.DatabaseName,s.IsEnabled,s.ImportSecretReference,s.DisplayName,s.Description,s.LastTestStatus,s.LastTestedAt,g.CanManage";
+
+    private static SourceRow ReadSource(SqlDataReader reader) => new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4),
+        reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7),
+        reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9), reader.GetBoolean(10));
+
+    private static SqlCommand WithCaller(SqlCommand command, Caller caller)
     {
-        await using var command = Command(connection, transaction, c, $"""
-            SELECT Alias,SecretReference,ServerName,DatabaseName,IsEnabled,ImportSecretReference
-            FROM drp.TenantDataSources {(lockRow ? "WITH(UPDLOCK,HOLDLOCK)" : "")}
-            WHERE TenantId=@TenantId AND Alias=@Alias AND DATALENGTH(Alias)=DATALENGTH(@Alias)
-            """);
+        command.Parameters.Add("@MembershipId", SqlDbType.UniqueIdentifier).Value = caller.MembershipId;
+        return command;
+    }
+
+    /// <summary>A source the caller reaches with at least <paramref name="need"/>; anything less looks like an unknown alias.</summary>
+    private async Task<SourceRow> Source(SqlConnection connection, SqlTransaction transaction, RequestContext c, Caller caller, string alias, Need need, CancellationToken ct, bool lockRow = false)
+    {
+        if (need == Need.All && !caller.AllSources) throw Hidden();
+        await using var command = WithCaller(Command(connection, transaction, c, $"""
+            SELECT {SourceColumns}
+            FROM drp.TenantDataSources s {(lockRow ? "WITH(UPDLOCK,HOLDLOCK)" : "")}
+            JOIN drp.EffectiveDataSourceGrants g ON g.TenantId=s.TenantId AND g.Alias=s.Alias AND g.AppId=@AppId AND g.MembershipId=@MembershipId
+            WHERE s.TenantId=@TenantId AND s.Alias=@Alias AND DATALENGTH(s.Alias)=DATALENGTH(@Alias)
+            """), caller);
         command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = alias;
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) throw Hidden();
-        return new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5));
+        var row = ReadSource(reader);
+        if (need == Need.Manage && !row.CanManage) throw Hidden();
+        return row;
     }
 
     private static DatasetSource Descriptor(RequestContext c, SourceRow source, string schemaName = "", string objectName = "") =>
@@ -106,7 +138,9 @@ public sealed class SqlDataSourceAdminService(
         catch (PlatformException) { return "missing"; }
     }
 
-    private async Task<DataSourceSummary> Summary(SqlConnection connection, SqlTransaction transaction, RequestContext c, SourceRow source, CancellationToken ct)
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private async Task<DataSourceSummary> Summary(SqlConnection connection, SqlTransaction transaction, RequestContext c, Caller caller, SourceRow source, CancellationToken ct)
     {
         await using var command = Command(connection, transaction, c, """
             SELECT
@@ -127,8 +161,11 @@ public sealed class SqlDataSourceAdminService(
             if (!await reader.ReadAsync(ct)) throw Unavailable();
             views = reader.GetInt32(0); datasets = reader.GetInt32(1);
         }
+        var lastTest = source.LastTestStatus is "healthy" or "unavailable" && source.LastTestedAt is DateTime tested ? new DataSourceLastTest(source.LastTestStatus, Utc(tested)) : null;
+        var access = caller.AllSources ? "all" : source.CanManage ? "manage" : "use";
         return new DataSourceSummary(source.Alias, "sqlServer", source.ServerName, source.DatabaseName, source.Enabled,
-            await Credential(source.SecretReference, ct), source.ImportSecretReference is not null, views, datasets);
+            await Credential(source.SecretReference, ct), source.ImportSecretReference is not null, views, datasets,
+            source.DisplayName, source.Description, lastTest, access);
     }
 
     private async Task Audit(SqlConnection connection, SqlTransaction transaction, RequestContext c, string action, string alias, string? detail, CancellationToken ct)
@@ -141,29 +178,31 @@ public sealed class SqlDataSourceAdminService(
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    public Task<IReadOnlyList<DataSourceSummary>> ListAsync(RequestContext context, CancellationToken ct) => Transaction<IReadOnlyList<DataSourceSummary>>(context, false, async (connection, transaction) =>
+    public Task<IReadOnlyList<DataSourceSummary>> ListAsync(RequestContext context, CancellationToken ct) => Transaction<IReadOnlyList<DataSourceSummary>>(context, false, async (connection, transaction, caller) =>
     {
         var rows = new List<SourceRow>();
-        await using (var command = Command(connection, transaction, context, $"""
-            SELECT TOP({MaxSources + 1}) Alias,SecretReference,ServerName,DatabaseName,IsEnabled,ImportSecretReference
-            FROM drp.TenantDataSources WHERE TenantId=@TenantId ORDER BY Alias
-            """))
+        await using (var command = WithCaller(Command(connection, transaction, context, $"""
+            SELECT TOP({MaxSources + 1}) {SourceColumns}
+            FROM drp.TenantDataSources s
+            JOIN drp.EffectiveDataSourceGrants g ON g.TenantId=s.TenantId AND g.Alias=s.Alias AND g.AppId=@AppId AND g.MembershipId=@MembershipId
+            WHERE s.TenantId=@TenantId ORDER BY s.Alias
+            """), caller))
         await using (var reader = await command.ExecuteReaderAsync(ct))
             while (await reader.ReadAsync(ct))
             {
                 if (rows.Count >= MaxSources) throw Unavailable();
-                var row = new SourceRow(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4), reader.IsDBNull(5) ? null : reader.GetString(5));
+                var row = ReadSource(reader);
                 // Legacy aliases that do not fit the API alias shape cannot be addressed by path, so they are not listed.
                 if (DataSourceRules.IsAlias(row.Alias) && Bounded(row.ServerName, 256) && Bounded(row.DatabaseName, 128)) rows.Add(row);
             }
         var result = new List<DataSourceSummary>(rows.Count);
-        foreach (var row in rows) result.Add(await Summary(connection, transaction, context, row, ct));
+        foreach (var row in rows) result.Add(await Summary(connection, transaction, context, caller, row, ct));
         return result;
     }, ct);
 
-    public Task<DataSourceDetails> GetAsync(RequestContext context, string alias, CancellationToken ct) => Transaction(context, false, async (connection, transaction) =>
+    public Task<DataSourceDetails> GetAsync(RequestContext context, string alias, CancellationToken ct) => Transaction(context, false, async (connection, transaction, caller) =>
     {
-        var source = await Source(connection, transaction, context, DataSourceRules.PathAlias(alias), ct);
+        var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Use, ct);
         var views = new List<(Guid Id, string Name, string Schema, string Object, bool Excel, string Type)>();
         await using (var command = Command(connection, transaction, context, """
             SELECT TOP(1001) v.ApprovedViewId,v.Name,v.SchemaName,v.ObjectName,
@@ -228,28 +267,40 @@ public sealed class SqlDataSourceAdminService(
                 datasets[view.Id].Add(new DataSourceDataset(datasetId, name.Length > 200 ? name[..200] : name, "Published", reader.GetInt32(1), null));
             }
         }
-        var summary = await Summary(connection, transaction, context, source, ct);
+        var summary = await Summary(connection, transaction, context, caller, source, ct);
         return new DataSourceDetails(summary, views.Select(view => new DataSourceView(view.Id.ToString("D"), view.Name, view.Schema, view.Object,
             view.Type, view.Excel ? "excelSnapshot" : "view", datasets[view.Id])).ToArray());
     }, ct);
 
-    public Task<DataSourceTestResult> TestAsync(RequestContext context, string alias, CancellationToken ct) => Transaction(context, false, async (connection, transaction) =>
+    public Task<DataSourceTestResult> TestAsync(RequestContext context, string alias, CancellationToken ct) => Transaction(context, false, async (connection, transaction, caller) =>
     {
-        var source = await Source(connection, transaction, context, DataSourceRules.PathAlias(alias), ct);
+        var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct, lockRow: true);
+        var checkedAt = DateTime.UtcNow;
+        checkedAt = new DateTime(checkedAt.Ticks - checkedAt.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        DataSourceTestResult result;
         try
         {
             await using var opened = await sourceConnections.OpenAsync(Descriptor(context, source), ct);
-            return new DataSourceTestResult("healthy", DateTimeOffset.UtcNow, $"Connected to {source.DatabaseName} with read intent.");
+            result = new DataSourceTestResult("healthy", Utc(checkedAt), $"Connected to {source.DatabaseName} with read intent.");
         }
         catch (PlatformException)
         {
             // Never echo driver messages: they can contain server internals.
-            return new DataSourceTestResult("unavailable", DateTimeOffset.UtcNow,
+            result = new DataSourceTestResult("unavailable", Utc(checkedAt),
                 "The source could not be reached with its server-side credential, or the connected database does not match this registration. Ask your platform operator to check the secret reference.");
         }
+        // ADR-031: the list shows the last result; it is not audited (tests change nothing).
+        await using (var update = Command(connection, transaction, context, "UPDATE drp.TenantDataSources SET LastTestStatus=@Status,LastTestedAt=@TestedAt WHERE TenantId=@TenantId AND Alias=@Alias"))
+        {
+            update.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
+            update.Parameters.Add("@Status", SqlDbType.NVarChar, 16).Value = result.Status;
+            update.Parameters.Add("@TestedAt", SqlDbType.DateTime2).Value = checkedAt;
+            if (await update.ExecuteNonQueryAsync(ct) != 1) throw Hidden();
+        }
+        return result;
     }, ct);
 
-    public Task<IReadOnlyList<SourceSecretReference>> ListSecretReferencesAsync(RequestContext context, CancellationToken ct) => Transaction<IReadOnlyList<SourceSecretReference>>(context, true, async (connection, transaction) =>
+    public Task<IReadOnlyList<SourceSecretReference>> ListSecretReferencesAsync(RequestContext context, CancellationToken ct) => Transaction<IReadOnlyList<SourceSecretReference>>(context, true, async (connection, transaction, _) =>
     {
         var assigned = currentAssignments().For(context.TenantId);
         var used = new HashSet<string>(StringComparer.Ordinal);
@@ -266,7 +317,7 @@ public sealed class SqlDataSourceAdminService(
         catch (PlatformException) { throw DataSourceRules.Invalid("The secret reference is not configured on the server. Ask your platform operator to provision it."); }
         try
         {
-            var settings = ConnectionSafety.Parse(secret, allowInsecureDevelopment);
+            var settings = ConnectionSafety.Parse(secret, allowInsecureDevelopment, factory.AllowUnverifiedCertificate);
             if (string.Equals(settings.InitialCatalog, factory.MetadataDatabaseName, StringComparison.OrdinalIgnoreCase)
                 || settings.DataSource.Length > 256 || settings.InitialCatalog.Length > 128)
                 throw new InvalidOperationException();
@@ -278,6 +329,9 @@ public sealed class SqlDataSourceAdminService(
         }
     }
 
+    private static bool SameTarget((string Server, string Database) target, string server, string database) =>
+        string.Equals(target.Server, server, StringComparison.OrdinalIgnoreCase) && string.Equals(target.Database, database, StringComparison.OrdinalIgnoreCase);
+
     public Task<DataSourceSummary> RegisterAsync(RequestContext context, RegisterDataSourceRequest request, CancellationToken ct)
     {
         DataSourceRules.Registration(request);
@@ -285,7 +339,9 @@ public sealed class SqlDataSourceAdminService(
         if (!assignments.IsAssigned(context.TenantId, request.SecretReference)
             || request.ImportSecretReference is not null && !assignments.IsAssigned(context.TenantId, request.ImportSecretReference))
             throw DataSourceRules.Invalid("Choose a secret reference assigned to this workspace.");
-        return Transaction(context, true, async (connection, transaction) =>
+        var displayName = DataSourceRules.NormalizedDisplayName(request.DisplayName);
+        var description = DataSourceRules.NormalizedDescription(request.Description);
+        return Transaction(context, true, async (connection, transaction, caller) =>
         {
             var (server, database) = await Target(request.SecretReference, ct);
             if (request.ImportSecretReference is not null)
@@ -302,8 +358,8 @@ public sealed class SqlDataSourceAdminService(
                 if ((int)(await exists.ExecuteScalarAsync(ct) ?? 0) != 0) throw Conflict("source_conflict", "A data source with this alias already exists.");
             }
             await using (var insert = Command(connection, transaction, context, """
-                INSERT drp.TenantDataSources(TenantId,Alias,SecretReference,ServerName,DatabaseName,IsEnabled,ImportSecretReference)
-                VALUES(@TenantId,@Alias,@SecretReference,@ServerName,@DatabaseName,1,@ImportSecretReference)
+                INSERT drp.TenantDataSources(TenantId,Alias,SecretReference,ServerName,DatabaseName,IsEnabled,ImportSecretReference,DisplayName,Description)
+                VALUES(@TenantId,@Alias,@SecretReference,@ServerName,@DatabaseName,1,@ImportSecretReference,@DisplayName,@Description)
                 """))
             {
                 insert.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = request.Alias;
@@ -311,25 +367,218 @@ public sealed class SqlDataSourceAdminService(
                 insert.Parameters.Add("@ServerName", SqlDbType.NVarChar, 256).Value = server;
                 insert.Parameters.Add("@DatabaseName", SqlDbType.NVarChar, 128).Value = database;
                 insert.Parameters.Add("@ImportSecretReference", SqlDbType.NVarChar, 200).Value = request.ImportSecretReference is null ? DBNull.Value : request.ImportSecretReference;
+                insert.Parameters.Add("@DisplayName", SqlDbType.NVarChar, 100).Value = (object?)displayName ?? DBNull.Value;
+                insert.Parameters.Add("@Description", SqlDbType.NVarChar, 500).Value = (object?)description ?? DBNull.Value;
                 await insert.ExecuteNonQueryAsync(ct);
             }
             await Audit(connection, transaction, context, "source.register", request.Alias, null, ct);
-            return await Summary(connection, transaction, context, new SourceRow(request.Alias, request.SecretReference, server, database, true, request.ImportSecretReference), ct);
+            return await Summary(connection, transaction, context, caller, new SourceRow(request.Alias, request.SecretReference, server, database, true, request.ImportSecretReference,
+                displayName, description, null, null, true), ct);
         }, ct);
     }
 
-    public Task<DataSourceSummary> SetEnabledAsync(RequestContext context, string alias, UpdateDataSourceRequest request, CancellationToken ct) => Transaction(context, true, async (connection, transaction) =>
+    public Task<DataSourceSummary> UpdateAsync(RequestContext context, string alias, UpdateDataSourceRequest request, CancellationToken ct)
     {
-        if (request is null) throw DataSourceRules.Invalid("An enabled state is required.");
-        var source = await Source(connection, transaction, context, DataSourceRules.PathAlias(alias), ct, lockRow: true);
-        await using (var update = Command(connection, transaction, context, "UPDATE drp.TenantDataSources SET IsEnabled=@Enabled WHERE TenantId=@TenantId AND Alias=@Alias"))
+        DataSourceRules.Update(request);
+        var assignments = currentAssignments();
+        if (request.SecretReference is not null && !assignments.IsAssigned(context.TenantId, request.SecretReference)
+            || request.ImportSecretReference is not null && !assignments.IsAssigned(context.TenantId, request.ImportSecretReference))
+            throw DataSourceRules.Invalid("Choose a secret reference assigned to this workspace.");
+        return Transaction(context, false, async (connection, transaction, caller) =>
         {
-            update.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
-            update.Parameters.Add("@Enabled", SqlDbType.Bit).Value = request.Enabled;
-            if (await update.ExecuteNonQueryAsync(ct) != 1) throw Hidden();
+            var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct, lockRow: true);
+            var next = source;
+            var changed = new List<string>();
+            if (request.DisplayName is not null && DataSourceRules.NormalizedDisplayName(request.DisplayName) is var name && name != source.DisplayName)
+            { next = next with { DisplayName = name }; changed.Add("displayName"); }
+            if (request.Description is not null && DataSourceRules.NormalizedDescription(request.Description) is var text && text != source.Description)
+            { next = next with { Description = text }; changed.Add("description"); }
+            // ADR-031: a credential can rotate, the target cannot. Nothing about either target is returned.
+            const string targetChanged = "The new credential reference points to another server or database. Register a new data source for a different target.";
+            if (request.SecretReference is not null && request.SecretReference != source.SecretReference)
+            {
+                if (!SameTarget(await Target(request.SecretReference, ct), source.ServerName, source.DatabaseName)) throw Conflict("source_target_changed", targetChanged);
+                next = next with { SecretReference = request.SecretReference }; changed.Add("secretReference");
+            }
+            if (request.ImportSecretReference is not null && request.ImportSecretReference != source.ImportSecretReference)
+            {
+                if (!SameTarget(await Target(request.ImportSecretReference, ct), source.ServerName, source.DatabaseName)) throw Conflict("source_target_changed", targetChanged);
+                next = next with { ImportSecretReference = request.ImportSecretReference }; changed.Add("importSecretReference");
+            }
+            if (request.Enabled is bool enabled) next = next with { Enabled = enabled };
+            if (changed.Count == 0 && next.Enabled == source.Enabled) return await Summary(connection, transaction, context, caller, source, ct);
+            await using (var update = Command(connection, transaction, context, """
+                UPDATE drp.TenantDataSources SET DisplayName=@DisplayName,Description=@Description,SecretReference=@SecretReference,ImportSecretReference=@ImportSecretReference,IsEnabled=@Enabled
+                WHERE TenantId=@TenantId AND Alias=@Alias
+                """))
+            {
+                update.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
+                update.Parameters.Add("@DisplayName", SqlDbType.NVarChar, 100).Value = (object?)next.DisplayName ?? DBNull.Value;
+                update.Parameters.Add("@Description", SqlDbType.NVarChar, 500).Value = (object?)next.Description ?? DBNull.Value;
+                update.Parameters.Add("@SecretReference", SqlDbType.NVarChar, 200).Value = next.SecretReference;
+                update.Parameters.Add("@ImportSecretReference", SqlDbType.NVarChar, 200).Value = (object?)next.ImportSecretReference ?? DBNull.Value;
+                update.Parameters.Add("@Enabled", SqlDbType.Bit).Value = next.Enabled;
+                if (await update.ExecuteNonQueryAsync(ct) != 1) throw Hidden();
+            }
+            // Field names only: never the references or their values.
+            if (changed.Count > 0) await Audit(connection, transaction, context, "source.update", source.Alias, string.Join(",", changed), ct);
+            if (next.Enabled != source.Enabled) await Audit(connection, transaction, context, next.Enabled ? "source.enable" : "source.disable", source.Alias, null, ct);
+            return await Summary(connection, transaction, context, caller, next, ct);
+        }, ct);
+    }
+
+    private sealed record Engineer(Guid UserId, Guid MembershipId, string LoginName, string DisplayName, bool AllSources);
+
+    /// <summary>ADR-031: DRP users of this workspace with Data Engineer discovery; never API clients or other tenants.</summary>
+    private async Task<IReadOnlyList<Engineer>> Engineers(SqlConnection connection, SqlTransaction transaction, RequestContext context, CancellationToken ct)
+    {
+        var result = new List<Engineer>();
+        if (drpIssuer is null) return result;
+        await using var command = Command(connection, transaction, context, $"""
+            SELECT TOP({MaxPeople + 1}) u.UserId,m.MembershipId,u.LoginName,u.DisplayName,p.CanManageSources
+            FROM drp.Memberships m
+            JOIN drp.Users u ON u.UserId=TRY_CONVERT(uniqueidentifier,m.Subject) AND u.IsEnabled=1
+            JOIN drp.EffectiveMembershipCapabilities p ON p.TenantId=m.TenantId AND p.AppId=m.AppId AND p.MembershipId=m.MembershipId AND p.CanDiscover=1
+            WHERE m.TenantId=@TenantId AND m.AppId=@AppId AND m.Issuer=@DrpIssuer AND m.IsEnabled=1
+              AND NOT EXISTS(SELECT 1 FROM drp.ApiClients c WHERE c.TenantId=m.TenantId AND c.AppId=m.AppId AND c.MembershipId=m.MembershipId)
+            ORDER BY u.DisplayName,u.LoginName
+            """);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (result.Count >= MaxPeople) throw Unavailable();
+            result.Add(new Engineer(reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4)));
         }
-        await Audit(connection, transaction, context, request.Enabled ? "source.enable" : "source.disable", source.Alias, null, ct);
-        return await Summary(connection, transaction, context, source with { Enabled = request.Enabled }, ct);
+        return result;
+    }
+
+    private sealed record GrantRow(Guid MembershipId, Guid? UserId, string? LoginName, string? DisplayName, bool CanManage);
+
+    private async Task<IReadOnlyList<GrantRow>> Grants(SqlConnection connection, SqlTransaction transaction, RequestContext context, string alias, CancellationToken ct)
+    {
+        var result = new List<GrantRow>();
+        await using var command = Command(connection, transaction, context, $"""
+            SELECT TOP({MaxPeople + 1}) g.MembershipId,u.UserId,u.LoginName,u.DisplayName,g.CanManage
+            FROM drp.DataSourceGrants g WITH(UPDLOCK,HOLDLOCK)
+            JOIN drp.Memberships m ON m.TenantId=g.TenantId AND m.AppId=g.AppId AND m.MembershipId=g.MembershipId
+            LEFT JOIN drp.Users u ON m.Issuer=@DrpIssuer AND u.UserId=TRY_CONVERT(uniqueidentifier,m.Subject)
+            WHERE g.TenantId=@TenantId AND g.AppId=@AppId AND g.Alias=@Alias
+            ORDER BY u.DisplayName,u.LoginName,g.MembershipId
+            """);
+        command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = alias;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            if (result.Count >= MaxPeople) throw Unavailable();
+            result.Add(new GrantRow(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetBoolean(4)));
+        }
+        return result;
+    }
+
+    private static string Clip(string value, int max) => value.Length > max ? value[..max] : value;
+
+    private async Task<DataSourceAccess> Access(SqlConnection connection, SqlTransaction transaction, RequestContext context, string alias, CancellationToken ct)
+    {
+        var grants = await Grants(connection, transaction, context, alias, ct);
+        var engineers = await Engineers(connection, transaction, context, ct);
+        var granted = grants.Select(grant => grant.MembershipId).ToHashSet();
+        // ADR-031: groups get source access on the Groups page; listed here read-only.
+        var groups = new List<DataSourceGroupGrant>();
+        await using (var command = Command(connection, transaction, context, """
+            SELECT TOP(200) g.GroupId,g.Name,s.CanManage FROM drp.GroupDataSourceGrants s
+            JOIN drp.UserGroups g ON g.TenantId=s.TenantId AND g.AppId=s.AppId AND g.GroupId=s.GroupId
+            WHERE s.TenantId=@TenantId AND s.AppId=@AppId AND s.Alias=@Alias ORDER BY g.Name
+            """))
+        {
+            command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = alias;
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) groups.Add(new(reader.GetGuid(0).ToString("D"), Clip(reader.GetString(1), 100), reader.GetBoolean(2) ? "manage" : "use"));
+        }
+        // Rows whose membership is not a DRP user (none are written by the API) are not listed.
+        return new DataSourceAccess(
+            grants.Where(grant => grant.UserId is not null).Select(grant => new DataSourceGrant(SqlIdentityService.Subject(grant.UserId!.Value), Clip(grant.LoginName!, 100), Clip(grant.DisplayName!, 200), grant.CanManage ? "manage" : "use")).ToArray(),
+            engineers.Where(engineer => engineer.AllSources).Select(Person).ToArray(),
+            engineers.Where(engineer => !engineer.AllSources && !granted.Contains(engineer.MembershipId)).Select(Person).ToArray(),
+            groups);
+    }
+
+    private static DataSourcePerson Person(Engineer engineer) => new(SqlIdentityService.Subject(engineer.UserId), Clip(engineer.LoginName, 100), Clip(engineer.DisplayName, 200));
+
+    public Task<DataSourceAccess> GetAccessAsync(RequestContext context, string alias, CancellationToken ct) => Transaction(context, true, async (connection, transaction, caller) =>
+    {
+        var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.All, ct);
+        return await Access(connection, transaction, context, source.Alias, ct);
+    }, ct);
+
+    public Task<DataSourceAccess> SetAccessAsync(RequestContext context, string alias, UpdateDataSourceAccessRequest request, CancellationToken ct)
+    {
+        var wanted = DataSourceRules.Access(request);
+        return Transaction(context, true, async (connection, transaction, caller) =>
+        {
+            var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.All, ct, lockRow: true);
+            var engineers = (await Engineers(connection, transaction, context, ct)).ToDictionary(engineer => engineer.UserId);
+            var target = new Dictionary<Guid, bool>();
+            foreach (var (userId, manage) in wanted)
+            {
+                if (!engineers.TryGetValue(userId, out var engineer)) throw DataSourceRules.Invalid("Choose Data Engineers of this workspace.");
+                target[engineer.MembershipId] = manage;
+            }
+            // Only DRP users are listed, so only their grants are replaced; other rows stay as they are.
+            var current = (await Grants(connection, transaction, context, source.Alias, ct)).Where(grant => grant.UserId is not null)
+                .ToDictionary(grant => grant.MembershipId, grant => grant.CanManage);
+            int added = 0, changed = 0, removed = 0;
+            foreach (var (membership, manage) in current)
+            {
+                if (target.TryGetValue(membership, out var wantedManage) && wantedManage == manage) continue;
+                var statement = target.ContainsKey(membership)
+                    ? "UPDATE drp.DataSourceGrants SET CanManage=@CanManage,GrantedBy=@Subject,GrantedAt=SYSUTCDATETIME() WHERE TenantId=@TenantId AND AppId=@AppId AND Alias=@Alias AND MembershipId=@MembershipId"
+                    : "DELETE drp.DataSourceGrants WHERE TenantId=@TenantId AND AppId=@AppId AND Alias=@Alias AND MembershipId=@MembershipId";
+                await using var command = Command(connection, transaction, context, statement);
+                command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
+                command.Parameters.Add("@MembershipId", SqlDbType.UniqueIdentifier).Value = membership;
+                command.Parameters.Add("@CanManage", SqlDbType.Bit).Value = target.TryGetValue(membership, out var value) && value;
+                await command.ExecuteNonQueryAsync(ct);
+                if (target.ContainsKey(membership)) changed++; else removed++;
+            }
+            foreach (var (membership, manage) in target.Where(item => !current.ContainsKey(item.Key)))
+            {
+                await using var command = Command(connection, transaction, context,
+                    "INSERT drp.DataSourceGrants(TenantId,AppId,Alias,MembershipId,CanManage,GrantedBy) VALUES(@TenantId,@AppId,@Alias,@MembershipId,@CanManage,@Subject)");
+                command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
+                command.Parameters.Add("@MembershipId", SqlDbType.UniqueIdentifier).Value = membership;
+                command.Parameters.Add("@CanManage", SqlDbType.Bit).Value = manage;
+                await command.ExecuteNonQueryAsync(ct);
+                added++;
+            }
+            if (added + changed + removed > 0)
+                await Audit(connection, transaction, context, "source.access", source.Alias, $"{added} added, {changed} changed, {removed} removed", ct);
+            return await Access(connection, transaction, context, source.Alias, ct);
+        }, ct);
+    }
+
+    public Task<IReadOnlyList<DataSourceActivity>> ListActivityAsync(RequestContext context, string alias, CancellationToken ct) => Transaction<IReadOnlyList<DataSourceActivity>>(context, false, async (connection, transaction, caller) =>
+    {
+        var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct);
+        // The actor is shown by display name, and only for DRP users of this workspace.
+        await using var command = Command(connection, transaction, context, $"""
+            SELECT TOP({MaxActivity}) a.OccurredAt,a.Action,u.DisplayName,a.Detail
+            FROM drp.DataSourceAdminAudit a
+            LEFT JOIN drp.Users u ON u.UserId=TRY_CONVERT(uniqueidentifier,a.Subject)
+              AND EXISTS(SELECT 1 FROM drp.Memberships m WHERE m.TenantId=a.TenantId AND m.AppId=a.AppId AND m.Issuer=@DrpIssuer AND m.Subject=a.Subject)
+            WHERE a.TenantId=@TenantId AND a.AppId=@AppId AND a.Alias=@Alias
+            ORDER BY a.OccurredAt DESC,a.AuditId
+            """);
+        command.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
+        var result = new List<DataSourceActivity>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var action = reader.GetString(1);
+            if (!DataSourceRules.IsAuditAction(action)) continue;
+            result.Add(new DataSourceActivity(Utc(reader.GetDateTime(0)), action, reader.IsDBNull(2) ? null : Clip(reader.GetString(2), 200), reader.IsDBNull(3) ? null : Clip(reader.GetString(3), 300)));
+        }
+        return result;
     }, ct);
 
     private async Task<HashSet<(string Schema, string Object)>> Approved(SqlConnection connection, SqlTransaction transaction, RequestContext context, string alias, CancellationToken ct)
@@ -343,9 +592,9 @@ public sealed class SqlDataSourceAdminService(
         return approved;
     }
 
-    public Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, CancellationToken ct) => Transaction<IReadOnlyList<ViewCandidate>>(context, true, async (connection, transaction) =>
+    public Task<IReadOnlyList<ViewCandidate>> ListViewCandidatesAsync(RequestContext context, string alias, CancellationToken ct) => Transaction<IReadOnlyList<ViewCandidate>>(context, false, async (connection, transaction, caller) =>
     {
-        var source = await Source(connection, transaction, context, DataSourceRules.PathAlias(alias), ct);
+        var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct);
         if (!source.Enabled) throw DataSourceRules.Invalid("Enable the data source before browsing its views.");
         var approved = await Approved(connection, transaction, context, source.Alias, ct);
         var result = new List<ViewCandidate>();
@@ -419,22 +668,34 @@ public sealed class SqlDataSourceAdminService(
         catch (System.Text.Json.JsonException) { return null; }
     }
 
+    /// <summary>
+    /// Approval's inspection, shared with the ADR-035 parameter edit. Reuses the dataset authoring inspector: at most 200 columns,
+    /// supported types only. A procedure is described from metadata; if SQL Server cannot describe it, it runs once in a
+    /// rolled-back transaction (ADR-023 amendment). The values must name exactly the procedure's parameters and parse by their SQL types.
+    /// Returns the stored forms of <c>ProcedureParametersJson</c> and <c>ProcedureResultJson</c> (null when not applicable).
+    /// </summary>
+    private async Task<(string? ArgumentsJson, string? ResultJson)> Capture(RequestContext context, SourceRow source, string schemaName, string objectName,
+        string objectType, IReadOnlyList<ProcedureArgument>? arguments, CancellationToken ct)
+    {
+        var target = Descriptor(context, source, schemaName, objectName) with { ObjectType = objectType, ProcedureArguments = arguments };
+        var inspection = await schema.InspectAsync(target, ct, allowCapture: objectType == SourceObjectTypes.Procedure);
+        if (arguments is not null) SqlProcedureSource.Bind(inspection.Parameters ?? [], arguments);
+        return (arguments is null ? null : SqlProcedureSource.SerializeArguments(arguments),
+            inspection.ResultCaptured ? SqlProcedureSource.SerializeColumns(inspection.Columns) : null);
+    }
+
     public Task<ApprovedViewSummary> RegisterViewAsync(RequestContext context, string alias, RegisterApprovedViewRequest request, CancellationToken ct)
     {
         var objectType = DataSourceRules.ViewRegistration(request);
-        return Transaction(context, true, async (connection, transaction) =>
+        return Transaction(context, false, async (connection, transaction, caller) =>
         {
-            var source = await Source(connection, transaction, context, DataSourceRules.PathAlias(alias), ct);
+            var source = await Source(connection, transaction, context, caller, DataSourceRules.PathAlias(alias), Need.Manage, ct);
             if (!source.Enabled) throw DataSourceRules.Invalid("Enable the data source before approving its views.");
             // A procedure may be approved more than once with different fixed parameter values.
             if (objectType != SourceObjectTypes.Procedure && (await Approved(connection, transaction, context, source.Alias, ct)).Contains((request.SchemaName, request.ObjectName)))
                 throw Conflict("view_already_approved", "This object is already approved for this workspace.");
-            // Reuses the dataset authoring inspector: at most 100 columns, supported types only. A procedure is described
-            // from metadata; if SQL Server cannot describe it, it runs once in a rolled-back transaction (ADR-023 amendment).
             var arguments = objectType == SourceObjectTypes.Procedure ? request.Parameters ?? [] : null;
-            var target = Descriptor(context, source, request.SchemaName, request.ObjectName) with { ObjectType = objectType, ProcedureArguments = arguments };
-            var inspection = await schema.InspectAsync(target, ct, allowCapture: objectType == SourceObjectTypes.Procedure);
-            if (arguments is not null) SqlProcedureSource.Bind(inspection.Parameters ?? [], arguments);
+            var (argumentsJson, resultJson) = await Capture(context, source, request.SchemaName, request.ObjectName, objectType, arguments, ct);
             var id = Guid.NewGuid();
             await using (var insert = Command(connection, transaction, context, """
                 INSERT drp.ApprovedViews(TenantId,AppId,ApprovedViewId,SourceAlias,Name,SchemaName,ObjectName,IsEnabled,ObjectKind,ProcedureParametersJson,ProcedureResultJson)
@@ -442,8 +703,8 @@ public sealed class SqlDataSourceAdminService(
                 """))
             {
                 insert.Parameters.Add("@ObjectKind", SqlDbType.NVarChar, 16).Value = SourceObjectTypes.ToMetadata(objectType);
-                insert.Parameters.Add("@Arguments", SqlDbType.NVarChar, 4000).Value = arguments is null ? DBNull.Value : SqlProcedureSource.SerializeArguments(arguments);
-                insert.Parameters.Add("@Result", SqlDbType.NVarChar, -1).Value = inspection.ResultCaptured ? SqlProcedureSource.SerializeColumns(inspection.Columns) : DBNull.Value;
+                insert.Parameters.Add("@Arguments", SqlDbType.NVarChar, 4000).Value = (object?)argumentsJson ?? DBNull.Value;
+                insert.Parameters.Add("@Result", SqlDbType.NVarChar, -1).Value = (object?)resultJson ?? DBNull.Value;
                 insert.Parameters.Add("@Id", SqlDbType.UniqueIdentifier).Value = id;
                 insert.Parameters.Add("@Alias", SqlDbType.NVarChar, 64).Value = source.Alias;
                 insert.Parameters.Add("@Name", SqlDbType.NVarChar, 200).Value = request.Name;

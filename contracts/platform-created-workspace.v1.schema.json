@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-created-workspace.v1.schema.json",
+  "description": "ADR-032: the new workspace and its first administrator. temporaryPassword is shown once, only for a new account.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workspace": {
+      "$ref": "platform-workspace.v1.schema.json"
+    },
+    "admin": {
+      "$ref": "platform-workspace-admin.v1.schema.json"
+    },
+    "accountCreated": {
+      "type": "boolean"
+    },
+    "temporaryPassword": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 12,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "workspace",
+    "admin",
+    "accountCreated",
+    "temporaryPassword"
+  ]
+}

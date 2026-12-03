@@ -1,6 +1,9 @@
 import type { QueryColumn, QueryRequest, QueryResult, Scalar, TimeGrain, WidgetEncoding, WidgetOptions } from '@drp/contracts';
 import { formatPeriod, isPeriodStart } from './periods';
 import type { EChartsCoreOption } from 'echarts/core';
+import { numberFormat, translate, type DrpLocale } from '../i18n/core';
+import { commonMessages } from '../i18n/messages/common';
+import { derivedMessages } from '../i18n/messages/derived';
 import { HELPER_ALIAS_PREFIX, MAX_SERIES, deriveEncoding, isHelperMeasure, listOf, measureOutputId, type VisualType } from './registry';
 
 export interface ActiveSelection { field: string; value: Scalar }
@@ -23,12 +26,12 @@ export function getPrimaryColor(options?: WidgetOptions, fallback = '#2a7a54'): 
   return fallback;
 }
 
-const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const compactOptions: Intl.NumberFormatOptions = { notation: 'compact', maximumFractionDigits: 1 };
 
-export function formatScalar(value: Scalar | undefined): string {
+/** A cell value for display; numbers follow the UI locale (ADR-033 D5). */
+export function formatScalar(value: Scalar | undefined, locale: DrpLocale = 'en'): string {
   if (value === null || value === undefined) return '—';
-  return typeof value === 'number' ? numberFormat.format(value) : String(value);
+  return typeof value === 'number' ? numberFormat(locale, { maximumFractionDigits: 2 }).format(value) : String(value);
 }
 
 function toNumber(value: Scalar | undefined): number {
@@ -80,11 +83,13 @@ export interface VisualModelInput {
   activeFilter?: ActiveSelection | null;
   interactive?: boolean;
   reducedMotion?: boolean;
+  /** UI locale for numbers (default `en`). */
+  locale?: DrpLocale;
   /** Dataset labels by output column id; they replace the labels sent by the server. */
   columnLabels?: Record<string, string>;
 }
 
-const NEGATIVE_NOTE = 'Negative values are shown in a table to preserve their sign.';
+
 const AXIS_TEXT = '#55706a';
 const GRID_LINE = '#e5ecea';
 const LABEL_TEXT = '#1d3a33';
@@ -112,7 +117,10 @@ const LINE_TYPES = new Set(['line', 'area', 'stackedArea']);
 const SHARE_TYPES = new Set(['pie', 'donut', 'treemap', 'funnel']);
 
 export function buildVisualModel(input: VisualModelInput): VisualModel {
-  const { type, result, options, query, activeFilter, interactive = false, reducedMotion = false, columnLabels } = input;
+  const { type, result, options, query, activeFilter, interactive = false, reducedMotion = false, columnLabels, locale = 'en' } = input;
+  // Locale-bound formatters; ECharts calls the closures later, so they capture the locale here.
+  const formatScalar = (value: Scalar | undefined) => formatScalarIn(value, locale);
+  const compactFormat = numberFormat(locale, compactOptions);
   if (type === 'table' || !result.rows.length) return { kind: 'table' };
   const relabel = (column: QueryColumn): QueryColumn => columnLabels?.[column.id] ? { ...column, label: columnLabels[column.id]! } : column;
   const byId = (id: string | undefined) => {
@@ -140,7 +148,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   const size = byId(encoding.size);
   // People read the field's label ("Department"), never its id ("department").
   const filterLabel = activeFilter ? columnLabels?.[activeFilter.field] ?? result.columns.find(column => column.id === activeFilter.field)?.label ?? activeFilter.field : '';
-  const caption = activeFilter ? `Filtered by ${filterLabel}: ${String(activeFilter.value)}` : 'For the selected dataset';
+  const caption = activeFilter ? translate(derivedMessages, locale, 'kpi.filtered', { field: filterLabel, value: String(activeFilter.value) }) : translate(derivedMessages, locale, 'kpi.allData');
 
   if (type === 'slicer') {
     if (!category) return { kind: 'table' };
@@ -162,7 +170,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
     if (!values.length) return { kind: 'table' };
     return { kind: 'card', items: values.map(measure => ({ label: measure.label, value: formatScalar(result.rows[0]?.[measure.id]) })) };
   }
-  if (type === 'matrix') return matrixModel(result, encoding, byId) ?? { kind: 'table' };
+  if (type === 'matrix') return matrixModel(result, encoding, byId, locale) ?? { kind: 'table' };
 
   const palette = paletteFor(options);
   const common = { animation: !reducedMotion, animationDuration: 350, color: palette, textStyle: { fontFamily: 'inherit', color: AXIS_TEXT } };
@@ -213,7 +221,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   if (SHARE_TYPES.has(type)) {
     const measure = values[0];
     if (!measure) return { kind: 'table' };
-    if (result.rows.some(row => toNumber(row[measure.id]) < 0)) return { kind: 'table', note: NEGATIVE_NOTE };
+    if (result.rows.some(row => toNumber(row[measure.id]) < 0)) return { kind: 'table', note: translate(commonMessages, locale, 'negativeValuesNote') };
     const items = categoryKeys.map((raw, index) => {
       const rows = result.rows.filter(row => row[category.id] === raw);
       return { raw, label: categoryLabels[index]!, value: sumOf(rows, measure.id), rows };
@@ -271,7 +279,7 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
         legend: showLegend
           ? { type: 'scroll', ...legendPlacement(position), icon: 'circle', itemWidth: 10, itemHeight: 10, textStyle: { color: AXIS_TEXT, ...(position === 'left' || position === 'right' ? { width: 160, overflow: 'truncate' } : {}) }, tooltip: { show: true }, formatter: (name: string) => `${shares.get(name) ?? ''}  ${name}` }
           : { show: false },
-        title: donut ? { text: compactFormat.format(total), subtext: 'Total', left: center[0], top: center[1], textAlign: 'center', textVerticalAlign: 'middle', itemGap: 2, textStyle: { fontSize: 18, fontWeight: 700, color: LABEL_TEXT }, subtextStyle: { fontSize: 11, color: AXIS_TEXT } } : undefined,
+        title: donut ? { text: compactFormat.format(total), subtext: translate(commonMessages, locale, 'total'), left: center[0], top: center[1], textAlign: 'center', textVerticalAlign: 'middle', itemGap: 2, textStyle: { fontSize: 18, fontWeight: 700, color: LABEL_TEXT }, subtextStyle: { fontSize: 11, color: AXIS_TEXT } } : undefined,
         series: [{
           type: 'pie',
           name: measure.label,
@@ -310,8 +318,8 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
         grid: { left: 8, right: 20, top: 16, bottom: 8, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel', ...legendSpace(showLegend, position) },
         legend: showLegend ? { type: 'scroll', ...legendPlacement(position), textStyle: { color: AXIS_TEXT } } : { show: false },
         tooltip: { trigger: 'item', confine: true, formatter: (params: { data: { pointIndex: number } }) => points[params.data.pointIndex]?.summary ?? '' },
-        xAxis: valueAxis(options, x.label, options?.xAxisTitle),
-        yAxis: valueAxis(options, y.label, options?.yAxisTitle),
+        xAxis: valueAxis(options, x.label, options?.xAxisTitle, locale),
+        yAxis: valueAxis(options, y.label, options?.yAxisTitle, locale),
         series: groups.map(group => ({
           type: 'scatter',
           name: series ? formatScalar(group) : y.label,
@@ -374,19 +382,19 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   const horizontal = type === 'bar' || type === 'stackedBar';
   const valueLabel = percent ? (value: number) => `${value.toFixed(0)}%` : (value: number) => compactFormat.format(value);
   const valueName = series ? values[0]!.label : seriesList.length === 1 ? seriesList[0]!.name : '';
-  const firstAxis = { ...valueAxis(options, valueName, horizontal ? options?.xAxisTitle : options?.yAxisTitle), max: percent ? 100 : undefined, axisLabel: { color: AXIS_TEXT, formatter: valueLabel } };
+  const firstAxis = { ...valueAxis(options, valueName, horizontal ? options?.xAxisTitle : options?.yAxisTitle, locale), max: percent ? 100 : undefined, axisLabel: { color: AXIS_TEXT, formatter: valueLabel } };
   const secondAxis = seriesList.some(item => item.axis === 1)
-    ? { ...valueAxis(options, secondary.map(item => item.label).join(', '), undefined), splitLine: { show: false }, position: 'right' }
+    ? { ...valueAxis(options, secondary.map(item => item.label).join(', '), undefined, locale), splitLine: { show: false }, position: 'right' }
     : undefined;
   const categoryAxisOption = {
     type: 'category',
     data: categoryLabels,
     axisTick: { show: false },
-    axisLine: { lineStyle: { color: '#c9d6d2' } },
-    axisLabel: { color: AXIS_TEXT, width: 120, overflow: 'truncate', hideOverlap: true },
+    axisLine: { lineStyle: { color: '#cbd5e1' } },
+    axisLabel: { color: AXIS_TEXT, width: horizontal ? 136 : 120, overflow: 'truncate', hideOverlap: true, margin: horizontal ? 10 : 8 },
     name: (horizontal ? options?.yAxisTitle : options?.xAxisTitle) || undefined,
     nameLocation: 'middle',
-    nameGap: horizontal ? 70 : 28,
+    nameGap: horizontal ? 74 : 28,
     nameTextStyle: { color: AXIS_TEXT, fontWeight: 600 },
     boundaryGap: LINE_TYPES.has(type) ? false : true,
   };
@@ -444,26 +452,27 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
     option: {
       ...common,
       grid: {
-        left: horizontal && options?.yAxisTitle ? 30 : 8, right: horizontal && showLabels && !stacked ? 56 : 20, top: !horizontal && showLabels ? 26 : 12,
+        left: horizontal ? (options?.yAxisTitle ? 36 : 16) : 8, right: horizontal && showLabels && !stacked ? 56 : 20, top: !horizontal && showLabels ? 26 : 12,
         bottom: !horizontal && (scroll || options?.xAxisTitle) ? 36 : 8, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel', ...legendSpace(showLegend, position),
       },
-      tooltip: { trigger: 'axis', confine: true, axisPointer: { type: BAR_TYPES.has(type) || type === 'combo' ? 'shadow' : 'line' }, valueFormatter: (value: unknown) => percent ? `${Number(value).toFixed(1)}%` : formatScalar(value as Scalar) },
+      tooltip: { trigger: 'axis', confine: true, backgroundColor: 'rgba(15, 23, 42, 0.94)', borderWidth: 0, textStyle: { color: '#f8fafc', fontSize: 12 }, extraCssText: 'border-radius: 8px; box-shadow: 0 10px 25px rgba(15,23,42,0.18); padding: 8px 12px;', axisPointer: { type: BAR_TYPES.has(type) || type === 'combo' ? 'shadow' : 'line' }, valueFormatter: (value: unknown) => percent ? `${Number(value).toFixed(1)}%` : formatScalar(value as Scalar) },
       legend,
       xAxis: horizontal ? firstAxis : categoryAxisOption,
       yAxis: horizontal ? { ...categoryAxisOption, inverse: true } : valueAxes,
       dataZoom: scroll ? (horizontal ? [
         { type: 'inside', yAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1, zoomOnMouseWheel: false, moveOnMouseWheel: true },
-        { type: 'slider', yAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1, width: 10, right: 2, showDetail: false, brushSelect: false },
+        { type: 'slider', yAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1, width: 6, right: 4, borderColor: 'transparent', backgroundColor: '#f1f5f9', fillerColor: 'rgba(13, 148, 136, 0.34)', borderRadius: 4, handleSize: 0, moveHandleSize: 0, showDetail: false, brushSelect: false },
       ] : [
         { type: 'inside', xAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1 },
-        { type: 'slider', xAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1, height: 14, bottom: 4, showDetail: false, brushSelect: false },
+        { type: 'slider', xAxisIndex: 0, startValue: 0, endValue: scrollLimit - 1, height: 8, bottom: 4, borderColor: 'transparent', backgroundColor: '#f1f5f9', fillerColor: 'rgba(13, 148, 136, 0.34)', borderRadius: 4, handleSize: 0, moveHandleSize: 0, showDetail: false, brushSelect: false },
       ]) : undefined,
       series: echartsSeries,
     },
   };
 }
 
-function valueAxis(options: WidgetOptions | undefined, _label: string, title: string | undefined) {
+function valueAxis(options: WidgetOptions | undefined, _label: string, title: string | undefined, locale: DrpLocale = 'en') {
+  const compactFormat = numberFormat(locale, compactOptions);
   return {
     type: 'value',
     name: title || undefined,
@@ -503,7 +512,8 @@ function niceMax(value: number): number {
   return step * magnitude;
 }
 
-function matrixModel(result: QueryResult, encoding: WidgetEncoding, byId: (id: string | undefined) => QueryColumn | undefined): VisualModel | undefined {
+function matrixModel(result: QueryResult, encoding: WidgetEncoding, byId: (id: string | undefined) => QueryColumn | undefined, locale: DrpLocale = 'en'): VisualModel | undefined {
+  const formatScalar = (value: Scalar | undefined) => formatScalarIn(value, locale);
   const rowColumns = listOf(encoding, 'category').map(byId).filter((column): column is QueryColumn => Boolean(column));
   const columnDimension = byId(encoding.series);
   const valueColumns = listOf(encoding, 'values').map(byId).filter((column): column is QueryColumn => Boolean(column));
@@ -543,3 +553,5 @@ function matrixModel(result: QueryResult, encoding: WidgetEncoding, byId: (id: s
     },
   };
 }
+
+const formatScalarIn = formatScalar;

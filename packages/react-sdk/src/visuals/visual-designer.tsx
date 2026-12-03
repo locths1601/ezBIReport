@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Aggregation, DashboardWidget, DatasetDefinition, DatasetField, QueryResult, WidgetLayout, WidgetOptions } from '@drp/contracts';
-import { AGGREGATION_LABELS, useFieldDrop } from '../report-designer';
+import { useFieldDrop } from '../report-designer';
 import { COLOR_THEMES, paletteFor } from './chart-model';
 import { GRID_COLUMNS, MAX_HEIGHT, MIN_HEIGHT } from './layout';
 import { Menu, Popover, Select, Toggle } from '../ui';
 import { QUICK_VISUALS, VISUALS, derivedTitle, getVisual, measureLabel, missingRoles, visualHints, wellsFor, type VisualGroup, type VisualRole, type VisualType, type WellItem, type WellRole } from './registry';
+import { useT, type Translate } from '../i18n/core';
+import { commonMessages } from '../i18n/messages/common';
+import { visualDesignerMessages } from '../i18n/messages/visualDesigner';
+import { useVisualText } from './visual-text';
 
 // ─── Icons ──────────────────────────────────────────────────────────────────
 
@@ -59,28 +63,33 @@ export function VisualIcon({ type }: { type: VisualType }) {
 const GROUPS: VisualGroup[] = ['Cards', 'Bars and columns', 'Lines and areas', 'Parts of a whole', 'Tables and slicers', 'Other'];
 
 function VisualTile({ type, disabled, onAdd, compact }: { type: VisualType; disabled: boolean; onAdd: (type: VisualType) => void; compact?: boolean }) {
-  const visual = getVisual(type);
+  const t = useT(visualDesignerMessages);
+  const text = useVisualText();
+  const label = text.label(type);
   return <button
     type="button"
     className="drp-viz-tile"
-    aria-label={`Add ${visual.label}`}
-    title={`${visual.label} — ${visual.description}`}
+    aria-label={t('addVisual', { name: label })}
+    title={t('visualTitle', { name: label, description: text.description(type) })}
     disabled={disabled}
     onClick={() => onAdd(type)}
   >
     <VisualIcon type={type} />
-    <span>{compact ? visual.label.replace(/ chart$/, '').replace(/^KPI card$/, 'KPI card') : visual.label}</span>
+    {/* The compact strip has room for the short name only; languages without " chart" keep theirs. */}
+    <span>{compact ? label.replace(/ chart$/, '') : label}</span>
   </button>;
 }
 
 /** Every visual, grouped like the Power BI gallery. */
 export function VisualGallery({ disabled, onAdd }: { disabled: boolean; onAdd: (type: VisualType) => void }) {
+  const text = useVisualText();
   return <div className="drp-viz-gallery">
     {GROUPS.map(group => {
       const visuals = VISUALS.filter(visual => visual.group === group);
       if (!visuals.length) return null;
-      return <section key={group} className="drp-viz-group" aria-label={group}>
-        <h4>{group}</h4>
+      const groupLabel = text.group(group);
+      return <section key={group} className="drp-viz-group" aria-label={groupLabel}>
+        <h4>{groupLabel}</h4>
         <div className="drp-viz-grid">
           {visuals.map(visual => <VisualTile key={visual.type} type={visual.type} disabled={disabled} onAdd={onAdd} />)}
         </div>
@@ -90,21 +99,22 @@ export function VisualGallery({ disabled, onAdd }: { disabled: boolean; onAdd: (
 }
 
 export function VisualizationsPane({ disabled, onAdd, compact = false }: { disabled: boolean; onAdd: (type: VisualType) => void; compact?: boolean }) {
+  const t = useT(visualDesignerMessages);
   const [open, setOpen] = useState(false);
   if (!compact) return <div className="drp-viz-pane">
-    <p className="drp-field-tip">Add a visual to the canvas. You can change its type later without losing fields.</p>
+    <p className="drp-field-tip">{t('paneTip')}</p>
     <VisualGallery disabled={disabled} onAdd={onAdd} />
   </div>;
-  return <div className="drp-viz-pane drp-viz-pane-compact" role="group" aria-label="Insert a visual">
+  return <div className="drp-viz-pane drp-viz-pane-compact" role="group" aria-label={t('insertVisual')}>
     <div className="drp-viz-grid">
       {QUICK_VISUALS.map(type => <VisualTile key={type} type={type} disabled={disabled} onAdd={onAdd} compact />)}
       <Popover
-        label="All visuals"
+        label={t('allVisuals')}
         open={open}
         onOpenChange={setOpen}
         className="drp-viz-popover-content"
         trigger={<button type="button" className="drp-viz-tile drp-viz-more" disabled={disabled}>
-          <span aria-hidden="true">▦</span><span>More visuals</span>
+          <span aria-hidden="true">▦</span><span>{t('moreVisuals')}</span>
         </button>}
       >
         <VisualGallery disabled={disabled} onAdd={type => { setOpen(false); onAdd(type); }} />
@@ -115,6 +125,8 @@ export function VisualizationsPane({ disabled, onAdd, compact = false }: { disab
 
 /** Icon radio group that switches the selected widget's visual type. */
 export function VisualTypePicker({ value, disabled, onChange }: { value: VisualType; disabled: boolean; onChange: (type: VisualType) => void }) {
+  const t = useT(visualDesignerMessages);
+  const text = useVisualText();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     const index = VISUALS.findIndex(visual => visual.type === value);
@@ -126,15 +138,15 @@ export function VisualTypePicker({ value, disabled, onChange }: { value: VisualT
     onChange(type);
     refs.current[type]?.focus();
   }
-  return <div className="drp-viz-type-picker" role="radiogroup" aria-label="Visual type">
+  return <div className="drp-viz-type-picker" role="radiogroup" aria-label={t('visualType')}>
     {VISUALS.map(visual => <button
       key={visual.type}
       ref={element => { refs.current[visual.type] = element; }}
       type="button"
       role="radio"
       aria-checked={value === visual.type}
-      aria-label={visual.label}
-      title={`${visual.label} — ${visual.description}`}
+      aria-label={text.label(visual.type)}
+      title={t('visualTitle', { name: text.label(visual.type), description: text.description(visual.type) })}
       tabIndex={value === visual.type ? 0 : -1}
       className={`drp-viz-type${value === visual.type ? ' active' : ''}`}
       disabled={disabled}
@@ -217,6 +229,7 @@ function FieldWell({ role, items, missing, dataset, disabled, onDropField, onAdd
   onMove: (item: WellItem, delta: number) => void;
   onAggregation: (item: WellItem, aggregation: Aggregation) => void;
 }) {
+  const t = useT(visualDesignerMessages);
   const drop = useFieldDrop(onDropField, disabled);
   const headingId = useId();
   const bound = new Set(items.filter(item => item.role === role.id).map(item => `${item.kind}:${item.fieldId}`));
@@ -227,40 +240,41 @@ function FieldWell({ role, items, missing, dataset, disabled, onDropField, onAdd
   return <section className={`drp-well${drop.over ? ' drp-well-over' : ''}${missing ? ' drp-well-missing' : ''}`} aria-labelledby={headingId} {...drop.handlers}>
     <div className="drp-well-head">
       <h4 id={headingId}>{role.label}</h4>
-      {missing ? <span className="drp-well-required">Required</span> : role.max > 1 && <span className="drp-well-count">{items.filter(item => item.used).length}/{role.max}</span>}
+      {missing ? <span className="drp-well-required">{t('required')}</span> : role.max > 1 && <span className="drp-well-count">{t('wellCount', { used: items.filter(item => item.used).length, max: role.max })}</span>}
     </div>
     {items.length ? <ul className="drp-well-items">
       {items.map((item, position) => {
         const field = dataset.fields.find(candidate => candidate.id === item.fieldId);
-        const label = item.measure ? measureLabel(item.measure, dataset) : field?.label ?? item.fieldId;
+        const label = item.measure ? measureLabel(item.measure, dataset, t.locale) : field?.label ?? item.fieldId;
         const siblings = items.filter(other => other.role === item.role);
         const order = siblings.indexOf(item);
         return <li key={item.key} className={`drp-well-item${item.used ? '' : ' drp-well-item-unused'}`}>
-          <span className="drp-well-item-name" title={item.used ? label : `${label} is not shown in this visual`}>{label}{!item.used && <small> · not shown</small>}</span>
+          <span className="drp-well-item-name" title={item.used ? label : t('itemNotShownTitle', { name: label })}>{label}{!item.used && <small> {t('itemNotShown')}</small>}</span>
           {item.measure && field && field.allowedAggregations.length > 1 && <Select
             size="sm"
             className="drp-agg-select"
-            label={`Summarize ${field.label}`}
+            label={t('summarizeField', { field: field.label })}
             value={item.measure.aggregation}
             disabled={disabled}
             onChange={value => onAggregation(item, value as Aggregation)}
-            options={field.allowedAggregations.map(aggregation => ({ value: aggregation, label: AGGREGATION_LABELS[aggregation] }))}
+            /* The aggregation code is what the API sees; only its name is translated. */
+            options={field.allowedAggregations.map(aggregation => ({ value: aggregation, label: t(`agg.${aggregation}`) }))}
           />}
           {siblings.length > 1 && role.max > 1 && <>
-            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Move ${label} up`} disabled={disabled || order === 0} onClick={() => onMove(item, -1)}>↑</button>
-            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Move ${label} down`} disabled={disabled || order === siblings.length - 1} onClick={() => onMove(item, 1)}>↓</button>
+            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('moveFieldUp', { name: label })} disabled={disabled || order === 0} onClick={() => onMove(item, -1)}>↑</button>
+            <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('moveFieldDown', { name: label })} disabled={disabled || order === siblings.length - 1} onClick={() => onMove(item, 1)}>↓</button>
           </>}
-          <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Remove ${label} from ${role.label}`} disabled={disabled} onClick={() => onUnbind(item)}>×</button>
-          <span className="drp-sr-only">{position + 1} of {items.length}</span>
+          <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('removeFieldFrom', { name: label, well: role.label })} disabled={disabled} onClick={() => onUnbind(item)}>×</button>
+          <span className="drp-sr-only">{t('positionOf', { position: position + 1, total: items.length })}</span>
         </li>;
       })}
-    </ul> : <p className="drp-well-empty">{role.hint} Drag a field here or pick one below.</p>}
+    </ul> : <p className="drp-well-empty">{role.hint} {t('wellEmptyHint')}</p>}
     {candidates.length > 0 && <Select
       size="sm"
       className="drp-well-add"
-      label={`Add a field to ${role.label}`}
+      label={t('addFieldTo', { well: role.label })}
       value=""
-      placeholder={full ? `Replace ${role.max === 1 ? 'field' : 'last field'}…` : '+ Add field…'}
+      placeholder={full ? (role.max === 1 ? t('replaceField') : t('replaceLastField')) : t('addField')}
       disabled={disabled}
       onChange={value => {
         const field = dataset.fields.find(candidate => candidate.id === value);
@@ -270,7 +284,7 @@ function FieldWell({ role, items, missing, dataset, disabled, onDropField, onAdd
       options={[...candidates.filter(field => field.role === role.accepts), ...candidates.filter(field => field.role !== role.accepts)].map(field => ({
         value: field.id,
         label: field.role === 'dimension' && role.accepts === 'measure'
-          ? `${field.allowedAggregations.includes('countDistinct') ? 'Distinct count' : 'Count'} of ${field.label}`
+          ? t(field.allowedAggregations.includes('countDistinct') ? 'distinctCountOf' : 'countOf', { field: field.label })
           : field.label,
       }))}
     />}
@@ -278,17 +292,19 @@ function FieldWell({ role, items, missing, dataset, disabled, onDropField, onAdd
 }
 
 export function BuildPane({ widget, dataset, result, disabled, onChangeType, onBind, onUnbind, onMove, onAggregation }: BuildPaneProps) {
+  const t = useT(visualDesignerMessages);
+  const text = useVisualText();
   const [message, setMessage] = useState('');
   useEffect(() => { setMessage(''); }, [widget.id, widget.type]);
-  const definition = getVisual(widget.type);
+  const definition = text.visual(widget.type);
   const wells = wellsFor(widget);
   const missingList = missingRoles(widget);
   const missing = new Set<string>(missingList.map(role => role.id));
-  const hints = visualHints(widget, dataset, result);
+  const hints = visualHints(widget, dataset, result, t.locale);
 
   function bind(field: DatasetField, role?: VisualRole) {
     if (role && !acceptsField(role, field)) {
-      setMessage(`${field.label} is a ${field.role === 'dimension' ? 'category' : 'value'} field, so it cannot go into ${role.label}.`);
+      setMessage(t(field.role === 'dimension' ? 'cannotBindCategory' : 'cannotBindValue', { field: field.label, well: role.label }));
       return;
     }
     setMessage(onBind(field, role?.id) ?? '');
@@ -296,7 +312,7 @@ export function BuildPane({ widget, dataset, result, disabled, onChangeType, onB
 
   return <div className="drp-build-pane">
     <div className="drp-inspector-block">
-      <span className="drp-field-label">Visual type</span>
+      <span className="drp-field-label">{t('visualType')}</span>
       <VisualTypePicker value={widget.type} disabled={disabled} onChange={onChangeType} />
       <p className="drp-viz-type-caption"><strong>{definition.label}.</strong> {definition.description}</p>
     </div>
@@ -318,13 +334,14 @@ export function BuildPane({ widget, dataset, result, disabled, onChangeType, onB
         onAggregation={onAggregation}
       />)}
     </div>
-    {missingList.some(role => role.id === 'series' && role.label.includes('second')) && <p className="drp-muted drp-format-note">A stacked chart needs a Legend field, or two or more values.</p>}
+    {/* `missingRoles` labels come from the registry, so this match stays on its English wording. */}
+    {missingList.some(role => role.id === 'series' && role.label.includes('second')) && <p className="drp-muted drp-format-note">{t('stackedNeedsLegend')}</p>}
     {message && <p className="drp-well-message" role="status">{message}</p>}
-    {hints.length > 0 && <ul className="drp-viz-hints" aria-label="Suggestions">
+    {hints.length > 0 && <ul className="drp-viz-hints" aria-label={t('suggestions')}>
       {hints.map(hint => <li key={hint.id}>
         <span>{hint.message}</span>
         {hint.suggest && hint.suggest !== widget.type && <button type="button" className="drp-link-button" disabled={disabled} onClick={() => onChangeType(hint.suggest!)}>
-          Switch to {getVisual(hint.suggest).label}
+          {t('switchTo', { name: text.label(hint.suggest) })}
         </button>}
       </li>)}
     </ul>}
@@ -335,6 +352,14 @@ export function BuildPane({ widget, dataset, result, disabled, onChangeType, onB
 
 const QUICK_COLORS = ['#2a7a54', '#1d4ed8', '#ea580c', '#7c3aed', '#be123c', '#1e293b'];
 const WIDTHS = [3, 4, 6, 8, 12];
+const THEME_KEYS = ['emerald', 'ocean', 'sunset', 'monochrome'] as const;
+type ThemeKey = typeof THEME_KEYS[number];
+const isThemeKey = (name: string): name is ThemeKey => (THEME_KEYS as readonly string[]).includes(name);
+
+/** A palette added by a host has no catalog entry, so its own name is capitalized as before. */
+function themeName(t: Translate<typeof visualDesignerMessages.en>, name: string): string {
+  return isThemeKey(name) ? t(`theme.${name}`) : name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 function GridNumber({ label, value, min, max, disabled, onChange }: { label: string; value: number; min: number; max: number; disabled: boolean; onChange: (value: number) => void }) {
   return <label className="drp-field-label">
@@ -365,6 +390,8 @@ export interface FormatPaneProps {
 }
 
 export function FormatPane({ widget, disabled, onOptions, onLayout, onTitle, dataset }: FormatPaneProps) {
+  const t = useT(visualDesignerMessages);
+  const common = useT(commonMessages);
   const definition = getVisual(widget.type);
   const options = widget.options ?? {};
   const theme = options.colorTheme ?? 'emerald';
@@ -374,15 +401,15 @@ export function FormatPane({ widget, disabled, onOptions, onLayout, onTitle, dat
   const showLegend = options.showLegend ?? true;
   return <div className="drp-format-pane">
     {onTitle && <fieldset className="drp-format-group">
-      <legend>Title</legend>
-      <Toggle label="Show title" checked={options.showTitle ?? true} disabled={disabled} onChange={value => onOptions({ showTitle: value })} />
+      <legend>{t('format.title')}</legend>
+      <Toggle label={t('showTitle')} checked={options.showTitle ?? true} disabled={disabled} onChange={value => onOptions({ showTitle: value })} />
       <label className="drp-field-label">
-        Title text
+        {t('titleText')}
         <input
           className="drp-input"
           maxLength={200}
           value={widget.title ?? ''}
-          placeholder={derivedTitle(widget, dataset)}
+          placeholder={derivedTitle(widget, dataset, undefined, t.locale)}
           disabled={disabled}
           onChange={event => onTitle(event.target.value)}
         />
@@ -390,33 +417,33 @@ export function FormatPane({ widget, disabled, onOptions, onLayout, onTitle, dat
     </fieldset>}
 
     {definition.format.axes && <fieldset className="drp-format-group">
-      <legend>Axes</legend>
-      <Toggle label="Show gridlines" checked={options.showGridlines ?? true} disabled={disabled} onChange={value => onOptions({ showGridlines: value })} />
+      <legend>{t('format.axes')}</legend>
+      <Toggle label={t('showGridlines')} checked={options.showGridlines ?? true} disabled={disabled} onChange={value => onOptions({ showGridlines: value })} />
       <label className="drp-field-label">
-        X-axis title
+        {t('xAxisTitle')}
         <input className="drp-input" maxLength={100} value={options.xAxisTitle ?? ''} disabled={disabled} onChange={event => onOptions({ xAxisTitle: event.target.value || undefined })} />
       </label>
       <label className="drp-field-label">
-        Y-axis title
+        {t('yAxisTitle')}
         <input className="drp-input" maxLength={100} value={options.yAxisTitle ?? ''} disabled={disabled} onChange={event => onOptions({ yAxisTitle: event.target.value || undefined })} />
       </label>
     </fieldset>}
 
     {definition.format.gauge && <fieldset className="drp-format-group">
-      <legend>Gauge</legend>
+      <legend>{t('format.gauge')}</legend>
       <label className="drp-field-label">
-        Maximum
-        <input type="number" className="drp-input" value={options.gaugeMax ?? ''} placeholder="Automatic" disabled={disabled} onChange={event => onOptions({ gaugeMax: event.target.value === '' ? undefined : Number(event.target.value) })} />
+        {t('gaugeMax')}
+        <input type="number" className="drp-input" value={options.gaugeMax ?? ''} placeholder={t('gaugeMaxAuto')} disabled={disabled} onChange={event => onOptions({ gaugeMax: event.target.value === '' ? undefined : Number(event.target.value) })} />
       </label>
       <label className="drp-field-label">
-        Target
-        <input type="number" className="drp-input" value={options.gaugeTarget ?? ''} placeholder="None" disabled={disabled} onChange={event => onOptions({ gaugeTarget: event.target.value === '' ? undefined : Number(event.target.value) })} />
+        {t('gaugeTarget')}
+        <input type="number" className="drp-input" value={options.gaugeTarget ?? ''} placeholder={common('none')} disabled={disabled} onChange={event => onOptions({ gaugeTarget: event.target.value === '' ? undefined : Number(event.target.value) })} />
       </label>
     </fieldset>}
 
     {definition.format.colors && <fieldset className="drp-format-group">
-      <legend>Colors</legend>
-      <div className="drp-theme-picker" role="group" aria-label="Color theme">
+      <legend>{t('format.colors')}</legend>
+      <div className="drp-theme-picker" role="group" aria-label={t('colorTheme')}>
         {Object.keys(COLOR_THEMES).map(name => <button
           key={name}
           type="button"
@@ -426,55 +453,56 @@ export function FormatPane({ widget, disabled, onOptions, onLayout, onTitle, dat
           onClick={() => onOptions({ colorTheme: name })}
         >
           <span className="drp-theme-swatch" aria-hidden="true" style={{ background: `linear-gradient(90deg, ${COLOR_THEMES[name]!.slice(0, 3).join(', ')})` }} />
-          {name.charAt(0).toUpperCase() + name.slice(1)}
+          {themeName(t, name)}
         </button>)}
       </div>
-      <label className="drp-field-label" htmlFor={`drp-primary-${widget.id}`}>Main color</label>
+      <label className="drp-field-label" htmlFor={`drp-primary-${widget.id}`}>{t('mainColor')}</label>
       <div className="drp-color-picker-row">
         <input id={`drp-primary-${widget.id}`} type="color" className="drp-color-input" value={palette[0]} disabled={disabled} onChange={event => onOptions({ primaryColor: event.target.value })} />
         <div className="drp-quick-swatches">
-          {QUICK_COLORS.map(color => <button key={color} type="button" className="drp-swatch-circle" style={{ backgroundColor: color }} aria-label={`Use color ${color}`} disabled={disabled} onClick={() => onOptions({ primaryColor: color })} />)}
-          {options.primaryColor && <button type="button" className="drp-link-button" disabled={disabled} onClick={() => onOptions({ primaryColor: undefined })}>Use theme</button>}
+          {/* The hex value is data, not copy, so it is passed through untranslated. */}
+          {QUICK_COLORS.map(color => <button key={color} type="button" className="drp-swatch-circle" style={{ backgroundColor: color }} aria-label={t('useColor', { color })} disabled={disabled} onClick={() => onOptions({ primaryColor: color })} />)}
+          {options.primaryColor && <button type="button" className="drp-link-button" disabled={disabled} onClick={() => onOptions({ primaryColor: undefined })}>{t('useTheme')}</button>}
         </div>
       </div>
     </fieldset>}
 
     {definition.format.dataLabels && <fieldset className="drp-format-group">
-      <legend>Labels</legend>
-      <Toggle label="Show data labels" checked={options.showDataLabels ?? !['line', 'area', 'stackedArea'].includes(widget.type)} disabled={disabled} onChange={value => onOptions({ showDataLabels: value })} />
+      <legend>{t('format.labels')}</legend>
+      <Toggle label={t('showDataLabels')} checked={options.showDataLabels ?? !['line', 'area', 'stackedArea'].includes(widget.type)} disabled={disabled} onChange={value => onOptions({ showDataLabels: value })} />
     </fieldset>}
 
     {definition.format.legend && <fieldset className="drp-format-group">
-      <legend>Legend</legend>
+      <legend>{t('format.legend')}</legend>
       {legendApplies ? <>
-        <Toggle label="Show legend" checked={showLegend} disabled={disabled} onChange={value => onOptions({ showLegend: value })} />
+        <Toggle label={t('showLegend')} checked={showLegend} disabled={disabled} onChange={value => onOptions({ showLegend: value })} />
         {showLegend && <div className="drp-field-label">
-          Position
+          {t('legendPositionLabel')}
           <Select
-            label="Legend position"
+            label={t('legendPosition')}
             value={options.legendPosition ?? (widget.type === 'pie' || widget.type === 'donut' ? 'right' : 'top')}
             disabled={disabled}
             onChange={value => onOptions({ legendPosition: value as WidgetOptions['legendPosition'] })}
-            options={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]}
+            options={[{ value: 'top', label: t('legend.top') }, { value: 'bottom', label: t('legend.bottom') }, { value: 'left', label: t('legend.left') }, { value: 'right', label: t('legend.right') }]}
           />
         </div>}
-      </> : <p className="drp-muted drp-format-note">A legend appears when this chart shows two or more values.</p>}
+      </> : <p className="drp-muted drp-format-note">{t('legendNote')}</p>}
     </fieldset>}
 
     <fieldset className="drp-format-group">
-      <legend>Size and position</legend>
-      <span className="drp-field-label">Width</span>
-      <div className="drp-segmented" role="group" aria-label="Width">
+      <legend>{t('format.size')}</legend>
+      <span className="drp-field-label">{t('width')}</span>
+      <div className="drp-segmented" role="group" aria-label={t('width')}>
         {WIDTHS.map(width => <button key={width} type="button" aria-pressed={widget.layout.w === width} className={widget.layout.w === width ? 'active' : ''} disabled={disabled} onClick={() => onLayout({ w: width })}>
-          {width === 12 ? 'Full' : `${width}/12`}
+          {width === 12 ? t('widthFull') : t('widthFraction', { width })}
         </button>)}
       </div>
       <div className="drp-format-grid">
-        <GridNumber label="Height (rows)" value={widget.layout.h} min={MIN_HEIGHT} max={MAX_HEIGHT} disabled={disabled} onChange={h => onLayout({ h })} />
-        <GridNumber label="Column" value={widget.layout.x + 1} min={1} max={GRID_COLUMNS - widget.layout.w + 1} disabled={disabled} onChange={column => onLayout({ x: column - 1 })} />
-        <GridNumber label="Row" value={widget.layout.y + 1} min={1} max={200} disabled={disabled} onChange={row => onLayout({ y: row - 1 })} />
+        <GridNumber label={t('height')} value={widget.layout.h} min={MIN_HEIGHT} max={MAX_HEIGHT} disabled={disabled} onChange={h => onLayout({ h })} />
+        <GridNumber label={t('column')} value={widget.layout.x + 1} min={1} max={GRID_COLUMNS - widget.layout.w + 1} disabled={disabled} onChange={column => onLayout({ x: column - 1 })} />
+        <GridNumber label={t('row')} value={widget.layout.y + 1} min={1} max={200} disabled={disabled} onChange={row => onLayout({ y: row - 1 })} />
       </div>
-      <p className="drp-muted drp-format-note">Tip: drag the ⠿ handle to move a visual and its corner to resize it.</p>
+      <p className="drp-muted drp-format-note">{t('layoutTip')}</p>
     </fieldset>
   </div>;
 }
@@ -482,15 +510,17 @@ export function FormatPane({ widget, disabled, onOptions, onLayout, onTitle, dat
 // ─── Visual chrome: table toggle and focus mode ─────────────────────────────
 
 export function VisualHeaderActions({ title, tableView, canToggle, onToggleTable, onFocus }: { title: string; tableView: boolean; canToggle: boolean; onToggleTable: () => void; onFocus: () => void }) {
+  const t = useT(visualDesignerMessages);
   return <div className="drp-visual-actions">
-    {canToggle && <button type="button" className="drp-icon-button drp-icon-button-small" aria-pressed={tableView} aria-label={tableView ? `Show ${title} as a chart` : `Show ${title} as a table`} title={tableView ? 'Show as chart' : 'Show as table'} onClick={event => { event.stopPropagation(); onToggleTable(); }}>
+    {canToggle && <button type="button" className="drp-icon-button drp-icon-button-small" aria-pressed={tableView} aria-label={tableView ? t('showAsChart', { title }) : t('showAsTable', { title })} title={tableView ? t('showAsChartShort') : t('showAsTableShort')} onClick={event => { event.stopPropagation(); onToggleTable(); }}>
       {tableView ? '◔' : '▦'}
     </button>}
-    <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={`Focus on ${title}`} title="Focus mode" onClick={event => { event.stopPropagation(); onFocus(); }}>⤢</button>
+    <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={t('focusOn', { title })} title={t('focusMode')} onClick={event => { event.stopPropagation(); onFocus(); }}>⤢</button>
   </div>;
 }
 
 export function VisualFocusDialog({ title, onClose, returnFocus, children }: { title: string; onClose: () => void; returnFocus?: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const t = useT(visualDesignerMessages);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -515,7 +545,7 @@ export function VisualFocusDialog({ title, onClose, returnFocus, children }: { t
     <div ref={dialogRef} className="drp-dialog drp-focus-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
       <div className="drp-focus-dialog-head">
         <h2 id={titleId}>{title}</h2>
-        <button ref={closeRef} type="button" className="drp-button drp-button-small" onClick={onClose}>Back to dashboard</button>
+        <button ref={closeRef} type="button" className="drp-button drp-button-small" onClick={onClose}>{t('backToDashboard')}</button>
       </div>
       <div className="drp-focus-dialog-body">{children}</div>
     </div>
@@ -528,8 +558,9 @@ export interface VisualMenuItem { id: string; label: string; shortcut?: string; 
 
 /** The "…" menu on a Power BI-style visual (Radix DropdownMenu, ADR-020). */
 export function VisualMenu({ title, items }: { title: string; items: VisualMenuItem[] }) {
+  const t = useT(visualDesignerMessages);
   return <div className="drp-visual-menu" onClick={event => event.stopPropagation()}>
-    <Menu label={`More options for ${title}`} items={items} />
+    <Menu label={t('moreOptionsFor', { title })} items={items} />
   </div>;
 }
 
@@ -537,6 +568,7 @@ export function VisualMenu({ title, items }: { title: string; items: VisualMenuI
 
 /** A right-hand editor pane that collapses to a narrow labelled strip. */
 export function EditorPane({ title, collapsed, onToggle, children, className = '' }: { title: string; collapsed: boolean; onToggle: () => void; children: ReactNode; className?: string }) {
+  const t = useT(visualDesignerMessages);
   const headingId = useId();
   return <section className={`drp-bi-pane ${className}${collapsed ? ' drp-bi-pane-collapsed' : ''}`} aria-labelledby={headingId}>
     <header className="drp-bi-pane-head">
@@ -545,8 +577,8 @@ export function EditorPane({ title, collapsed, onToggle, children, className = '
         type="button"
         className="drp-icon-button drp-icon-button-small drp-bi-pane-toggle"
         aria-expanded={!collapsed}
-        aria-label={collapsed ? `Expand ${title} pane` : `Collapse ${title} pane`}
-        title={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+        aria-label={collapsed ? t('expandPane', { title }) : t('collapsePane', { title })}
+        title={collapsed ? t('expandPaneShort', { title }) : t('collapsePaneShort', { title })}
         onClick={onToggle}
       >{collapsed ? '‹' : '›'}</button>
     </header>

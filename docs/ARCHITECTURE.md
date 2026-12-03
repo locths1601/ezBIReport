@@ -8,9 +8,9 @@ authorized a new implementation. Historical starter wire descriptions below are
 context only; actual initial contracts are in `contracts/` and ADR-013. Public
 dataset DTOs exclude physical source/column/accessPolicy. Published execution
 requires `componentId` and `expectedPublishedVersion`; changed publication returns
-409. Demo mode uses Development fixtures. TASK-004 adds explicit SqlServer mode
-for persisted identity/catalog metadata and tenant routing, with asynchronous Core
-ports. TASK-006 adds the validated SQL query compiler and tenant-scoped executor.
+409. TASK-004 added SQL Server metadata for persisted identity/catalog data and
+tenant routing, with asynchronous Core ports; since ADR-027 (2026-11-25) it is the
+only runtime mode (SQL metadata + JWT, no Demo fixtures). TASK-006 adds the validated SQL query compiler and tenant-scoped executor.
 SQL artifact persistence and pinned execution are implemented by TASK-008.
 Published history and dataset pins are server-side metadata; current grants are
 rechecked for every read and execution. See METADATA.md and ADR-014/ADR-015 for
@@ -167,7 +167,7 @@ Customer artifacts can bind published versions only. New source schema update cr
 - DB access: query worker read-only on approved views; Excel ingest has separate writer identity; disable multi-statement and dynamic SQL from user.
 - Export: reauthorize on job enqueue and worker execution, tenant-scoped temporary files/URLs, secure cleanup.
 - Audit: who/when/tenant/app/artifact/dataset/result, without actual business rows or credentials.
-- Non-production demo auth MUST fail startup outside Development.
+- Startup MUST fail without a metadata connection string or an HTTPS issuer and audience; there is no unauthenticated or demo fallback.
 
 ## 8. React SDK public surface (target)
 
@@ -202,7 +202,7 @@ Standalone Studio and host-demo import the **same** SDK package. Host owns navig
 | GET/POST/PUT | `/v1/admin/datasets[/{id}]`, `.../validate`, `.../publish` | DE only: dataset draft/validate/publish (implemented, TASK-005) |
 | POST | `/v1/admin/excel-imports/preview`, `/v1/admin/excel-imports/import` | DE only: Excel snapshot import (implemented, TASK-007) |
 
-Admin routes exist only in SQL metadata mode (Demo mode returns 501). There are no delete, sharing or grant-management endpoints yet.
+Admin routes always exist (the API always runs on SQL metadata). There are no delete, sharing or grant-management endpoints yet.
 
 Production endpoints return structured error `{code,message,correlationId}`; contract version evolution requires tests and changelog. The implementation status is tracked in `docs/TASK-*.md`; `/v1/query` is implemented by TASK-006, SQL-mode artifact persistence/pinning by TASK-008, and synchronous report file responses by TASK-010. Durable export jobs remain separate work.
 
@@ -217,4 +217,4 @@ Production endpoints return structured error `{code,message,correlationId}`; con
 
 ## 11. Non-implemented areas in starter v0.1
 
-The following remain **design targets**, not delivered features: integration with a live production IdP, isolated export/import job workers, private expiring export storage, grant-management APIs, row-level policies, telemetry/ops. (Signed JWT validation, SQL tenant repository, report grouping and BI cross-filter are implemented and in review.) TASK-010 implements bounded synchronous PDF/XLSX generation; it does not satisfy the planned worker/storage deployment target. Initial agent work must preserve demo availability and explicitly mark incomplete adapters.
+The following remain **design targets**, not delivered features: integration with a live production IdP, isolated export/import job workers, private expiring export storage, grant-management APIs, row-level policies, telemetry/ops. (Signed JWT validation, SQL tenant repository, report grouping and BI cross-filter are implemented and in review.) TASK-010 implements bounded synchronous PDF/XLSX generation; it does not satisfy the planned worker/storage deployment target. Agent work must explicitly mark incomplete adapters.

@@ -71,11 +71,16 @@
     },
     "mustChangePassword": {
       "type": "boolean"
+    },
+    "isPlatformAdmin": {
+      "type": "boolean",
+      "description": "ADR-032: the person may open the Platform area (workspace lifecycle, no data access)."
     }
   },
   "required": [
     "user",
     "workspaces",
-    "mustChangePassword"
+    "mustChangePassword",
+    "isPlatformAdmin"
   ]
 }

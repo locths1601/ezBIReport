@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ReportingError, type ReportingClient } from '@drp/client';
 import type { ArtifactDefinition, ArtifactResponse, DatasetDefinition, QueryRequest, QueryResult } from '@drp/contracts';
 import { ReportStudio } from './studio';
+import { LocaleProvider } from './i18n/core';
 import { ReportViewer } from './viewer';
 import { loadChartRuntime } from './visuals/chart-runtime';
 import { ArtifactLibrary } from './library';
@@ -19,7 +20,14 @@ const datasets: DatasetDefinition[] = [{ schemaVersion: 1, id: 'sales.orders', v
 ] }];
 const result: QueryResult = { columns: [{ id: 'region', label: 'Region', dataType: 'string' }, { id: 'value', label: 'Revenue', dataType: 'decimal' }], rows: [{ region: 'North', value: 500 }], hasMore: false };
 function mockClient(overrides: Record<string, unknown> = {}) {
-  return { listDatasets: vi.fn().mockResolvedValue(datasets), listArtifacts: vi.fn().mockResolvedValue([]), query: vi.fn().mockResolvedValue(result), createArtifact: vi.fn().mockImplementation(async (definition: ArtifactDefinition) => ({ id: 'report-1', revision: 1, status: 'draft', definition, publishedVersion: null })), publishArtifact: vi.fn(), ...overrides } as unknown as ReportingClient;
+  const client = { listDatasets: vi.fn().mockResolvedValue(datasets), listArtifacts: vi.fn().mockResolvedValue([]), query: vi.fn().mockResolvedValue(result), createArtifact: vi.fn().mockImplementation(async (definition: ArtifactDefinition) => ({ id: 'report-1', revision: 1, status: 'draft', definition, publishedVersion: null })), publishArtifact: vi.fn(), ...overrides } as Record<string, unknown>;
+  // The viewer reads only the datasets an artifact uses (ADR-028); answer from the same list.
+  client.getDataset ??= vi.fn(async (id: string) => {
+    const found = ((await (client.listDatasets as () => Promise<DatasetDefinition[]>)()) ?? []).find(item => item.id === id);
+    if (!found) throw new Error('Dataset not found.');
+    return found;
+  });
+  return client as unknown as ReportingClient;
 }
 
 describe('ReportStudio', () => {
@@ -218,6 +226,40 @@ describe('ReportStudio', () => {
     fireEvent.change(screen.getByLabelText('REPORT TITLE'), { target: { value: 'Revised report' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await waitFor(() => expect(saveArtifact).toHaveBeenCalledWith('draft-1', 3, expect.objectContaining({ schemaVersion: 2, name: 'Revised report' }), expect.any(AbortSignal)));
+  });
+
+  it('opens a report or starts a new one on request from the Report library, asking before dropping unsaved changes', async () => {
+    const definition: ArtifactDefinition = {
+      schemaVersion: 2, kind: 'report', name: 'Saved report',
+      page: { size: 'A4', orientation: 'portrait', marginsMm: { topMm: 12, rightMm: 12, bottomMm: 12, leftMm: 12 }, header: '', footer: '', showPageNumber: true },
+      components: [{ id: 'table-1', type: 'table', query: { schemaVersion: 1, datasetId: 'sales.orders', dimensions: ['region'], measures: [{ field: 'revenue', aggregation: 'sum', alias: 'drp_m_0' }], filters: [], sort: [], limit: 500 } }],
+      formats: [],
+    };
+    const draft: ArtifactResponse = { id: 'draft-1', revision: 3, status: 'draft', definition, publishedVersion: null };
+    const getArtifact = vi.fn().mockResolvedValue(draft);
+    const client = mockClient({ getArtifact });
+    const { rerender } = render(<ReportStudio client={client} showLibrary={false} />);
+    await waitFor(() => expect(selectedValue('Published dataset')).toBe('sales.orders'));
+    expect(screen.queryByText('Report library')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('REPORT TITLE'), { target: { value: 'Unsaved work' } });
+    rerender(<ReportStudio client={client} showLibrary={false} request={{ action: 'open', id: 'draft-1', nonce: 1 }} />);
+    expect(await screen.findByText(/Unsaved work has unsaved changes/)).toBeTruthy();
+    expect(getArtifact).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText(/has unsaved changes/)).toBeNull();
+    expect(screen.getByDisplayValue('Unsaved work')).toBeTruthy();
+
+    rerender(<ReportStudio client={client} showLibrary={false} request={{ action: 'open', id: 'draft-1', nonce: 2 }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard and open' }));
+    expect(await screen.findByDisplayValue('Saved report')).toBeTruthy();
+    expect(getArtifact).toHaveBeenCalledWith('draft-1', expect.any(AbortSignal));
+
+    // Nothing unsaved now: a new report starts at once.
+    rerender(<ReportStudio client={client} showLibrary={false} request={{ action: 'new', nonce: 3 }} />);
+    await waitFor(() => expect(screen.queryByDisplayValue('Saved report')).toBeNull());
+    expect(screen.queryByText(/has unsaved changes/)).toBeNull();
+    expect(screen.getByText('Not saved yet')).toBeTruthy();
   });
 
   it('keeps legacy report v1 bindings and sort when loading it into the v2 editor', async () => {
@@ -862,6 +904,32 @@ describe('Dashboard visual designer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.queryByRole('tab', { name: 'Details' })).toBeNull());
+  });
+
+  // ADR-033 phase 2: every label the author reads comes from the studio catalog.
+  it('shows the report designer in Vietnamese under a vi LocaleProvider', async () => {
+    render(<LocaleProvider locale="vi"><ReportStudio client={mockClient()} /></LocaleProvider>);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Lưu bản nháp' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole('button', { name: 'Xuất bản' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '↻ Làm mới xem trước' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Danh sách dataset', level: 2 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Thuộc tính', level: 2 })).toBeTruthy();
+    expect(screen.getByRole('main', { name: 'Khung thiết kế' })).toBeTruthy();
+    expect(screen.getByLabelText('Dataset đã xuất bản')).toBeTruthy();
+    // The author's own report title is never translated; the English chrome is gone.
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    expect((screen.getByLabelText('TÊN BÁO CÁO') as HTMLInputElement).value).toBe('Sales orders');
+  });
+
+  it('names the dashboard visual types in Vietnamese through useVisualText', async () => {
+    render(<LocaleProvider locale="vi"><ReportStudio client={mockClient()} /></LocaleProvider>);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Lưu bản nháp' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /Dashboard/i }));
+    expect(await screen.findByRole('main', { name: 'Khung dashboard' })).toBeTruthy();
+    // "KPI card" is translated by the visuals catalog, not read off the registry.
+    expect(await screen.findByText('Thẻ KPI · 4/12 cột')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Dựng' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Thêm trang' })).toBeTruthy();
   });
 });
 

@@ -170,7 +170,9 @@ public static class SqlProcedureSource
     /// </summary>
     public static IReadOnlyList<DatasetSourceColumn> CapturedColumns(IReadOnlyList<(string? Name, string SqlType, int Size, int Precision, int Scale, bool Nullable)> captured)
     {
-        if (captured.Count is 0 or > SqlDatasetSchemaInspector.MaxColumns) throw Invalid("The stored procedure did not return a usable result set (1 to 100 columns).");
+        if (captured.Count == 0) throw Invalid("The stored procedure did not return a result set with these values.");
+        if (captured.Count > SqlDatasetSchemaInspector.MaxColumns)
+            throw Invalid($"The stored procedure returns {captured.Count.ToString(CultureInfo.InvariantCulture)} columns; datasets can read at most {SqlDatasetSchemaInspector.MaxColumns.ToString(CultureInfo.InvariantCulture)}.");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var columns = new List<DatasetSourceColumn>(captured.Count);
         foreach (var item in captured)
@@ -186,6 +188,8 @@ public static class SqlProcedureSource
                 "nvarchar" or "nchar" => new(ordinal, "", name, type, "string", (short)(item.Size is <= 0 or > 4000 ? -1 : item.Size * 2), 0, 0, item.Nullable),
                 "varchar" or "char" => new(ordinal, "", name, type, "string", (short)(item.Size is <= 0 or > 8000 ? -1 : item.Size), 0, 0, item.Nullable),
                 "tinyint" => new(ordinal, "", name, type, "integer", 1, 3, 0, item.Nullable),
+                // bit is stored as tinyint 0/1: INSERT ... EXEC converts it implicitly, and SUM/AVG work on tinyint.
+                "bit" => new(ordinal, "", name, "tinyint", "integer", 1, 3, 0, item.Nullable),
                 "smallint" => new(ordinal, "", name, type, "integer", 2, 5, 0, item.Nullable),
                 "int" => new(ordinal, "", name, type, "integer", 4, 10, 0, item.Nullable),
                 "bigint" => new(ordinal, "", name, type, "integer", 8, 19, 0, item.Nullable),

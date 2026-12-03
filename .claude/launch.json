@@ -2,26 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "api-demo",
-      "runtimeExecutable": "dotnet",
-      "runtimeArgs": [
-        "run",
-        "--project",
-        "backend/Reporting.Api",
-        "--",
-        "--environment",
-        "Development",
-        "--Authentication:Mode",
-        "Demo",
-        "--Store:Mode",
-        "Demo",
-        "--urls",
-        "http://127.0.0.1:5050"
-      ],
-      "port": 5050,
-      "url": "http://127.0.0.1:5050"
-    },
-    {
       "name": "studio",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
@@ -43,27 +23,25 @@
     },
     {
       "name": "api-sql",
-      "runtimeExecutable": "powershell",
+      "runtimeExecutable": "dotnet",
       "runtimeArgs": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        ".local/sql-dev/run-api.ps1"
+        "run",
+        "--project",
+        "backend/Reporting.Api"
       ],
       "port": 5050,
       "url": "http://127.0.0.1:5050"
     },
     {
-      "name": "studio-jwt",
+      "name": "iis-package",
       "runtimeExecutable": "powershell",
       "runtimeArgs": [
         "-NoProfile",
         "-Command",
-        "$env:VITE_DRP_AUTH_MODE='jwt'; npm run dev:studio"
+        "$repo = (Get-Location).Path; $d = Get-ChildItem artifacts/iis -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1; Set-Location (Join-Path $d.FullName 'site'); $env:ASPNETCORE_ENVIRONMENT='Development'; $env:Authentication__Issuer='https://drp-local.test/'; $env:Authentication__Audience='drp-local'; $env:Identity__Enabled='true'; $env:Identity__Issuer='https://drp-local.test/'; $env:Identity__SigningKeyPath=(Join-Path $repo '.local/sql-dev/jwt-private.pem'); $env:Metadata__AllowInsecureDevelopment='true'; dotnet Reporting.Api.dll --urls http://127.0.0.1:5080"
       ],
-      "port": 5173,
-      "url": "http://127.0.0.1:5173"
+      "port": 5080,
+      "url": "http://127.0.0.1:5080"
     }
   ]
 }

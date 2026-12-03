@@ -66,7 +66,7 @@ To prevent injection and integrity violations:
 ```
 
 1. **Draft:** the Data Engineer picks an approved view (or an Excel snapshot view), curates field IDs, labels, roles, allowed aggregations, filterable/sortable flags and the grain, and saves draft revisions (`drp.DatasetDrafts`, optimistic revision).
-2. **Validate:** the server inspects the live object (at most 100 columns; procedures are described with `sys.dm_exec_describe_first_result_set_for_object`, not executed), checks the curated fields against it and computes a SHA-256 `SchemaHash`.
+2. **Validate:** the server inspects the live object (at most 200 columns; procedures are described with `sys.dm_exec_describe_first_result_set_for_object`, not executed), checks the curated fields against it and computes a SHA-256 `SchemaHash`.
 3. **Publish:** the server re-inspects the view, compares the hash, writes an immutable `drp.DatasetVersions` row with the next version number plus validation evidence (`drp.PublishedDatasetValidations`) and an audit row. Published versions cannot be edited or deleted (database triggers).
 4. **Artifact pinning:** pins are recorded when an **artifact is published**, not when it is created (`drp.ArtifactVersionDatasetPins`). A later dataset version does not change the published artifact.
 5. **Grants:** publishing does not create `drp.DatasetGrants`. Grants are currently provisioned by an operator.

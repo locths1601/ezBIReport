@@ -173,6 +173,41 @@ Migration 012 (2026-11-22, ADR-026 phase 2) adds drp.ApiClients (ClientId, Membe
 `SecretHash`, space-separated `Scopes`, IsEnabled, ExpiresAt, CreatedBy, SecretRotatedAt, LastUsedAt). Each
 client has its own membership (`Subject` = `client:` + id) through a foreign key, so grants are reused as they
 are. It grants drp_runtime SELECT, INSERT and UPDATE on the table. Rollback is `012_api_clients.down.sql`.
+Migration 013 (2026-11-26, ADR-029) adds drp.PublicLinks (LinkId, ClientId → drp.ApiClients, ArtifactId →
+drp.Artifacts, Title, SHA-256 `SecretHash` (unique; the URL secret itself is never stored), `LockedFiltersJson`,
+`LockedParametersJson`, AllowExport, CreatedBy, CreatedAt, RevokedAt, RevokedBy). A public link is a hidden API
+client: its expiry and enabled state live on drp.ApiClients and its membership, its data access in the usual
+grants. It grants drp_runtime SELECT, INSERT and UPDATE (no DELETE). Rollback is `013_public_links.down.sql`, which
+refuses while any link exists.
+Migration 014 (2026-11-27, ADR-031 / TASK-029) adds to drp.TenantDataSources `DisplayName` (≤ 100), `Description`
+(≤ 500), `LastTestStatus` (`healthy` | `unavailable`) and `LastTestedAt`; drp.DataSourceGrants (TenantId, AppId,
+Alias → drp.TenantDataSources, MembershipId → drp.Memberships, `CanManage`, GrantedBy, GrantedAt; a row is Use,
+`CanManage=1` adds Manage) and the view drp.EffectiveDataSourceGrants (`CanManageSources=1` manages every source of
+the tenant, otherwise the direct grants; TASK-030 adds group grants there). The binding trigger now lets the secret
+reference of a published source change (credential rotation); alias, server and database stay immutable (51002).
+Existing enabled Data Engineers with `CanDiscover` and without `CanManageSources` get a Use grant on every source of
+their tenant (`GrantedBy = migration:014`). Grants: drp_dataset_author INSERT/UPDATE/DELETE on drp.DataSourceGrants
+and UPDATE on the new and credential columns of drp.TenantDataSources (never ServerName, DatabaseName or Alias);
+drp_runtime SELECT on the view only. Rollback is `014_data_source_management.down.sql`: it drops the grants, the
+view and the columns and restores the original trigger byte for byte.
+Migration 015 (2026-11-27, ADR-031 / TASK-030) adds drp.UserGroups (TenantId, AppId, GroupId, Name unique per
+workspace ignoring case, Description, Role `viewer` | `reportCreator` | `dataEngineer` | `admin`, IsEnabled, CreatedBy,
+CreatedAt, UpdatedAt), drp.UserGroupMembers (→ drp.Memberships of the same tenant and app), drp.GroupDatasetGrants,
+drp.GroupArtifactGrants and drp.GroupDataSourceGrants, and the views drp.EffectiveMembershipCapabilities,
+drp.EffectiveDatasetGrants and drp.EffectiveArtifactGrants; drp.EffectiveDataSourceGrants is re-created with group
+grants and "every source" from the effective capability. Each view is the OR of a membership's own flags or grants and
+those of its enabled groups. Every grant check reads these views. Grants: drp_runtime SELECT/INSERT/DELETE on the
+group tables (UPDATE on drp.UserGroups) and SELECT on the four views. Rollback is `015_user_groups_roles.down.sql`: it
+drops groups and their grants and restores the 014 view and its grant byte for byte; direct grants are untouched.
+Migration 016 (ADR-032, TASK-032) adds platform administration. `drp.PlatformAdministrators(UserId → drp.Users, GrantedAt)`
+lists DRP accounts that may manage workspaces. Only `Reporting.Migrations platform-admin grant|revoke` (an admin connection)
+writes it; drp_runtime has SELECT only. `drp.WorkspaceSettings(TenantId, AppId → drp.ApplicationTenants, PublicLinksEnabled,
+UpdatedAt, UpdatedBy)` holds each workspace's public-link switch; a workspace without a row (enrolled before 016)
+keeps the deployment setting. `drp.ApplicationTenants` gains nullable `CreatedAt`/`CreatedBy`, and `IX_Memberships_Identity
+(Issuer, Subject)` serves sign-in and the shared-account check. drp_runtime gains INSERT/UPDATE on drp.Tenants and
+drp.ApplicationTenants (no DELETE) and SELECT/INSERT/UPDATE on drp.WorkspaceSettings. Rollback is
+`016_platform_workspaces.down.sql`: it drops the role list, the switches, the columns and the index and revokes the
+grants. Tenants and enrollments created through the platform area stay.
 Migration 007 (2026-11-15) grants drp_dataset_author INSERT on drp.ApprovedViews
 and drp.ExcelImportSnapshots, which Excel import writes; both tables stay immutable
 through their triggers, and no UPDATE/DELETE is granted. It changes no drp_runtime

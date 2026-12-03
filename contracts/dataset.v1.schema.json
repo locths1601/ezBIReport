@@ -94,7 +94,7 @@
         "additionalProperties": false
       },
       "minItems": 1,
-      "maxItems": 100
+      "maxItems": 200
     },
     "parameters": {
       "description": "ADR-024: procedure parameters viewers may change, with the value used when they do not.",

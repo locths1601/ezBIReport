@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/platform-account.v1.schema.json",
+  "description": "ADR-032: a DRP account as a platform administrator sees it; workspaces is a count, the workspaces are not named.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "userId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "loginName": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._@-]{2,99}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 254,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "workspaces": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "isPlatformAdmin": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "userId",
+    "loginName",
+    "displayName",
+    "email",
+    "enabled",
+    "locked",
+    "workspaces",
+    "isPlatformAdmin"
+  ]
+}

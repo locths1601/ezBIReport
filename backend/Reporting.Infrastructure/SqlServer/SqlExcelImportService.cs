@@ -81,7 +81,7 @@ public sealed partial class SqlExcelImportService(
         try
         {
             var secret = await secrets.ResolveAsync(source.ImportSecretReference!, cancellationToken);
-            var builder = ConnectionSafety.Parse(secret, allowInsecureDevelopment);
+            var builder = ConnectionSafety.Parse(secret, allowInsecureDevelopment, metadataFactory.AllowUnverifiedCertificate);
             if (!string.Equals(builder.DataSource, source.ServerName, StringComparison.Ordinal)
                 || !string.Equals(builder.InitialCatalog, source.DatabaseName, StringComparison.Ordinal)
                 || string.Equals(builder.InitialCatalog, metadataFactory.MetadataDatabaseName, StringComparison.OrdinalIgnoreCase))

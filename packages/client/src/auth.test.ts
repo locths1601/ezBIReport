@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthToken } from '@drp/contracts';
-import { DrpAuthClient, DrpSession } from './auth';
+import { DrpAuthClient, DrpPlatformSession, DrpSession } from './auth';
 import { ReportingError } from './index';
 
 const user = { id: '0f3b8c7e-6c1d-4a35-9d8e-1f0b2c3d4e5f', loginName: 'hr.viewer', displayName: 'HR Viewer' };
@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 describe('DrpAuthClient', () => {
   it('sends same-origin credentials so the HttpOnly refresh cookie travels, and only the login fields', async () => {
-    const fetch = vi.fn().mockResolvedValue(json({ user, workspaces: [workspace], mustChangePassword: false }));
+    const fetch = vi.fn().mockResolvedValue(json({ user, workspaces: [workspace], mustChangePassword: false, isPlatformAdmin: false }));
     const auth = new DrpAuthClient({ baseUrl: 'https://drp.example/', fetch });
     await auth.login({ loginName: 'hr.viewer', password: 'secret', extra: 'x' } as never);
     const [url, init] = fetch.mock.calls[0]!;
@@ -56,5 +56,24 @@ describe('DrpSession', () => {
     now = 900_000;
     await expect(session.getAccessToken()).rejects.toMatchObject({ status: 401 });
     await expect(session.getAccessToken()).resolves.toBe('third');
+  });
+});
+
+describe('DrpPlatformSession', () => {
+  it('asks /v1/auth/platform-token with the cookie, no body, and renews it like a workspace token', async () => {
+    let now = 0;
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(json({ accessToken: 'p1', tokenType: 'Bearer', expiresIn: 900, user }))
+      .mockResolvedValueOnce(json({ accessToken: 'p2', tokenType: 'Bearer', expiresIn: 900, user }));
+    const auth = new DrpAuthClient({ baseUrl: '', fetch });
+    const first = await auth.platformToken();
+    const [url, init] = fetch.mock.calls[0]!;
+    expect([url, init.method, init.credentials, init.body]).toEqual(['/v1/auth/platform-token', 'POST', 'same-origin', undefined]);
+    const session = new DrpPlatformSession(auth, first, () => now);
+    await expect(session.getAccessToken()).resolves.toBe('p1');
+    now = 841_000;
+    const [a, b] = await Promise.all([session.getAccessToken(), session.getAccessToken()]);
+    expect([a, b]).toEqual(['p2', 'p2']);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

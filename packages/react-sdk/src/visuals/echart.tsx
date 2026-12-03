@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import type { EChartsCoreOption } from 'echarts/core';
 import { loadChartRuntime, type ChartInstance } from './chart-runtime';
 import type { ChartPoint } from './chart-model';
+import { useT } from '../i18n/core';
+import { echartMessages } from '../i18n/messages/echart';
 
 export interface EChartProps {
   option: EChartsCoreOption;
@@ -39,6 +41,7 @@ export function EChart({ option, ariaLabel, points, selectedIndex, height, categ
   const focusRef = useRef(-1);
   const hintId = useId();
   const interactive = Boolean(onSelectIndex);
+  const t = useT(echartMessages);
 
   useEffect(() => {
     let disposed = false;
@@ -153,11 +156,11 @@ export function EChart({ option, ariaLabel, points, selectedIndex, height, categ
   >
     <div ref={host} className="drp-echart-canvas" style={{ height }} aria-hidden="true" />
     <span id={hintId} className="drp-sr-only">
-      {points.length} {points.length === 1 ? 'item' : 'items'}. Use the arrow keys to read values{interactive ? ', and press Enter to filter by the focused item' : ''}.
+      {t(interactive ? 'hintInteractive' : 'hint', { count: points.length })}
     </span>
     <span className="drp-sr-only" aria-live="polite">
-      {focused ? `${focused.summary} (${focusIndex + 1} of ${points.length})` : ''}
+      {focused ? t('focused', { summary: focused.summary, index: focusIndex + 1, total: points.length }) : ''}
     </span>
-    {selected && <span className="drp-sr-only" data-testid="chart-selection">Selected: {selected.label}</span>}
+    {selected && <span className="drp-sr-only" data-testid="chart-selection">{t('selected', { label: selected.label })}</span>}
   </div>;
 }

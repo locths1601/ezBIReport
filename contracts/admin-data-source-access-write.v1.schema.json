@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drp.example/contracts/admin-data-source-access-write.v1.schema.json",
+  "description": "ADR-031: replaces the access list of one data source. Each user appears at most once.",
+  "type": "object",
+  "properties": {
+    "grants": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "use",
+              "manage"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "access"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "grants"
+  ],
+  "additionalProperties": false
+}

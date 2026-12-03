@@ -18,15 +18,16 @@ const client = new ReportingClient({
 <ReportViewer client={client} artifactId={reportId} />;
 ```
 
-The base URL is the API mount prefix, before `/v1`. In local demo apps it is an
+The base URL is the API mount prefix, before `/v1`. In the local Studio and host demo it is an
 empty string and Vite proxies `/v1` to port 5050. The host owns routing and auth.
 The client requests a token for every call; it never stores tokens in browser
 storage. Use a stable client instance per authenticated session. On session or
 tenant changes, unmount the SDK and create a new client to clear local state.
 The server must independently validate identity, tenant, application and grants;
-the SDK does not establish those permissions. Demo tokens represent fixed
-Development fixtures. Check the backend authentication documentation and test
-evidence before integrating a real identity provider or customer data.
+the SDK does not establish those permissions. There are no demo tokens: every
+call needs a real DRP or identity-provider access token. Check the backend
+authentication documentation and test evidence before integrating a real
+identity provider or customer data.
 
 `ReportStudio` supports a dataset/field picker, table preview, report or dashboard
 preset, draft save and publish. Dashboard presets contain KPI, bar and table.

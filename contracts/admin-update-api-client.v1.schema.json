@@ -16,7 +16,7 @@
     "scopes": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 5,
+      "maxItems": 6,
       "uniqueItems": true,
       "items": {
         "enum": [
@@ -24,7 +24,8 @@
           "query",
           "artifacts:read",
           "artifacts:execute",
-          "export"
+          "export",
+          "embed:issue"
         ]
       }
     },

@@ -30,6 +30,18 @@
     <EmbeddedResource Include="../../database/migrations/011_identity_users.down.sql" LogicalName="DRP.Metadata.011.down.sql" />
     <EmbeddedResource Include="../../database/migrations/012_api_clients.sql" LogicalName="DRP.Metadata.012.sql" />
     <EmbeddedResource Include="../../database/migrations/012_api_clients.down.sql" LogicalName="DRP.Metadata.012.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/013_public_links.sql" LogicalName="DRP.Metadata.013.sql" />
+    <EmbeddedResource Include="../../database/migrations/013_public_links.down.sql" LogicalName="DRP.Metadata.013.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/014_data_source_management.sql" LogicalName="DRP.Metadata.014.sql" />
+    <EmbeddedResource Include="../../database/migrations/014_data_source_management.down.sql" LogicalName="DRP.Metadata.014.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/015_user_groups_roles.sql" LogicalName="DRP.Metadata.015.sql" />
+    <EmbeddedResource Include="../../database/migrations/015_user_groups_roles.down.sql" LogicalName="DRP.Metadata.015.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/016_platform_workspaces.sql" LogicalName="DRP.Metadata.016.sql" />
+    <EmbeddedResource Include="../../database/migrations/016_platform_workspaces.down.sql" LogicalName="DRP.Metadata.016.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/017_delete_grants.sql" LogicalName="DRP.Metadata.017.sql" />
+    <EmbeddedResource Include="../../database/migrations/017_delete_grants.down.sql" LogicalName="DRP.Metadata.017.down.sql" />
+    <EmbeddedResource Include="../../database/migrations/018_approved_view_delete.sql" LogicalName="DRP.Metadata.018.sql" />
+    <EmbeddedResource Include="../../database/migrations/018_approved_view_delete.down.sql" LogicalName="DRP.Metadata.018.down.sql" />
     <EmbeddedResource Include="../../database/migrations/003_runtime_fingerprint_visibility.down.sql" LogicalName="DRP.Metadata.003.down.sql" />
     <EmbeddedResource Include="../../database/schema-fingerprint.sql" LogicalName="DRP.Metadata.Fingerprint.sql" />
     <EmbeddedResource Include="../../database/schema-fingerprint.v2.sql" LogicalName="DRP.Metadata.Fingerprint.002.sql" />

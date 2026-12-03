@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planSlices } from './snapshot';
+import { captureForPdf, planSlices } from './snapshot';
 
 describe('planSlices', () => {
   it('keeps a short page whole', () => {
@@ -27,5 +27,13 @@ describe('planSlices', () => {
 
   it('cuts a visual taller than a page at the page height', () => {
     expect(planSlices(2000, [{ top: 0, bottom: 2000 }], 800)).toEqual([[0, 800], [800, 1600], [1600, 2000]]);
+  });
+});
+
+describe('captureForPdf errors (ADR-033)', () => {
+  const empty = { getBoundingClientRect: () => ({ width: 0, height: 0 }), scrollWidth: 0, scrollHeight: 0 } as unknown as HTMLElement;
+  it('explains an empty page in English by default and in Vietnamese when asked', async () => {
+    await expect(captureForPdf(empty)).rejects.toThrow('Nothing to export on this page.');
+    await expect(captureForPdf(empty, { locale: 'vi' })).rejects.toThrow('Trang này không có gì để xuất.');
   });
 });

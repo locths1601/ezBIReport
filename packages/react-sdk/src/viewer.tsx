@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ExportFormat, ExportOptions, ArtifactResponse, ParameterValue, QueryResult, DatasetDefinition, Scalar, TimeGrain } from '@drp/contracts';
 import type { ReportingClient } from '@drp/client';
 import { ErrorNotice, Loading, ResultVisual, chartHeightForRows, describeActive, filtersFromActive, type ActiveFilter } from './shared';
@@ -10,12 +10,30 @@ import { VisualFocusDialog, VisualHeaderActions } from './visuals/visual-designe
 import { ReportTable } from './report-table';
 import { useReportingClient } from './context';
 import { captureForPdf } from './snapshot';
+import { useT } from './i18n/core';
+import { viewerMessages } from './i18n/messages/viewer';
 
 export interface ReportViewerProps {
   client?: ReportingClient;
   artifactId?: string;
   reportId?: string;
   onBack?: () => void;
+  /** Text of the back button. Default "Back to workspace". */
+  backLabel?: string;
+  /** ADR-028: false hides the export buttons (an embed link without export). Default true. */
+  allowExport?: boolean;
+  /** ADR-028: fields the host fixed for this view. Clicks on them do not cross-filter; the server enforces the lock. */
+  lockedFields?: readonly string[];
+  /** ADR-028: procedure parameters the host fixed for this view. They are not offered to the viewer. */
+  lockedParameters?: readonly string[];
+  /** ADR-029: false hides every parameter control (a public view runs with the published defaults). Default true. */
+  allowParameters?: boolean;
+  /** ADR-029: fields a viewer may filter by clicking; clicks on other fields do nothing. Default: all. */
+  filterableFields?: readonly string[];
+  /** Optional toolbar actions placed opposite the Back button above the viewer sheet. */
+  topActions?: ReactNode;
+  /** Optional expandable panel placed right under the top navigation bar (excluded from PDF capture). */
+  topPanel?: ReactNode;
 }
 
 export interface DashboardViewerProps {
@@ -38,9 +56,13 @@ function pageWidgets(definition: ArtifactResponse['definition'], pageId: string 
   return dashboardWidgetsOf({ ...definition, pages: [page] });
 }
 
-export function ReportViewer({ client: propClient, artifactId: propArtifactId, reportId, onBack }: ReportViewerProps) {
+const NONE: readonly string[] = [];
+
+export function ReportViewer({ client: propClient, artifactId: propArtifactId, reportId, onBack, backLabel: propBackLabel, allowExport = true, lockedFields = NONE, lockedParameters = NONE, allowParameters = true, filterableFields, topActions, topPanel }: ReportViewerProps) {
   const artifactId = reportId ?? propArtifactId ?? '';
   const client = useReportingClient(propClient);
+  const t = useT(viewerMessages);
+  const backLabel = propBackLabel ?? t('backToWorkspace');
 
   const [snapshot, setSnapshot] = useState<{
     artifactId: string;
@@ -90,14 +112,15 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
     setLoading(true);
 
     (async () => {
-      const [artifact, datasets] = await Promise.all([
-        client.getPublishedArtifact(artifactId, controller.signal),
-        client.listDatasets(controller.signal).catch(() => [] as DatasetDefinition[]),
-      ]);
+      const artifact = await client.getPublishedArtifact(artifactId, controller.signal);
       if (controller.signal.aborted) return;
-      if (artifact.publishedVersion === null) throw new Error('This report has not been published.');
+      if (artifact.publishedVersion === null) throw new Error(t('notPublished'));
       const expectedPublishedVersion = artifact.publishedVersion;
       const components = artifact.definition.kind === 'report' ? artifact.definition.components : dashboardWidgetsOf(artifact.definition);
+      // Only the datasets this artifact uses (labels and parameters). An embed token may read nothing else (ADR-028).
+      const datasetIds = [...new Set(components.map(component => component.query.datasetId))];
+      const datasets = (await Promise.all(datasetIds.map(id => client.getDataset(id, controller.signal).catch(() => null))))
+        .filter((item): item is DatasetDefinition => item !== null);
       const entries = await Promise.all(components.map(async component => [
         component.id,
         await client.executeArtifact(artifactId, component.id, expectedPublishedVersion, controller.signal),
@@ -112,7 +135,7 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
 
     return () => controller.abort();
-  }, [client, artifactId, retry]);
+  }, [client, artifactId, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentSnapshot = snapshot?.artifactId === artifactId && snapshot.client === client ? snapshot : null;
 
@@ -206,10 +229,12 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
   };
 
   const handleSelectValues = (field: string, values: Scalar[]) => {
+    if (lockedFields.includes(field) || (filterableFields && !filterableFields.includes(field))) return;
     setActiveFilter(values.length ? { field, value: values[0]!, values } : null);
   };
 
   const handleSelectDimension = (field: string, value: Scalar, grain?: TimeGrain) => {
+    if (lockedFields.includes(field) || (filterableFields && !filterableFields.includes(field))) return;
     if (activeFilter && activeFilter.field === field && !activeFilter.values && activeFilter.value === value && activeFilter.grain === grain) {
       setActiveFilter(null);
     } else {
@@ -253,8 +278,8 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
         if (activeFilter) options.filters = filtersFromActive(activeFilter);
         if (definition.schemaVersion === 2) options.pageId = (definition.pages.find(item => item.id === activePageId) ?? definition.pages[0]!).id;
         if (format === 'pdf') {
-          if (!captureRef.current) throw new Error('The dashboard is not on screen yet.');
-          options.snapshot = await captureForPdf(captureRef.current);
+          if (!captureRef.current) throw new Error(t('dashboardNotOnScreen'));
+          options.snapshot = await captureForPdf(captureRef.current, { locale: t.locale });
         }
       }
       const blob = Object.keys(options).length
@@ -280,53 +305,63 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
   };
 
   return <section className="drp-viewer">
-    {onBack && <button className="drp-back" onClick={onBack}>← Back to workspace</button>}
-    {loading || (!currentSnapshot && !error) ? <Loading label="Opening published report…" /> : error
+    {(onBack || topActions) && <div className="drp-viewer-topbar">
+      {onBack ? <button className="drp-back" onClick={onBack}>← {backLabel}</button> : <span />}
+      {topActions}
+    </div>}
+    {topPanel}
+    {loading || (!currentSnapshot && !error) ? <Loading label={t('opening')} /> : error
       ? <ErrorNotice error={error} retry={() => setRetry(value => value + 1)} />
       : currentSnapshot && <>
         <div ref={captureRef} className="drp-capture-area">
         <div className="drp-section-heading">
           <div>
-            <span className="drp-eyebrow">Published {currentSnapshot.artifact.definition.kind}</span>
+            <span className="drp-eyebrow">{currentSnapshot.artifact.definition.kind === 'dashboard' ? t('publishedDashboard') : t('publishedReport')}</span>
             <h1>{currentSnapshot.artifact.definition.name}</h1>
           </div>
           <div className="drp-heading-actions">
-            <span className="drp-badge drp-badge-success">Version {currentSnapshot.artifact.publishedVersion}</span>
+            <span className="drp-badge drp-badge-success">{t('version', { version: String(currentSnapshot.artifact.publishedVersion) })}</span>
+            {allowExport && <>
             <button className="drp-button drp-button-small" disabled={exporting !== null || refreshingParameters || filterLoading}
-              title={currentSnapshot.artifact.definition.kind === 'dashboard' ? 'This page as you see it, with your parameters and filters' : 'The report pages'}
-              onClick={() => void exportReport('pdf')}>{exporting === 'pdf' ? 'Preparing PDF…' : 'Export PDF'}</button>
+              title={currentSnapshot.artifact.definition.kind === 'dashboard' ? t('pdfTitleDashboard') : t('pdfTitleReport')}
+              onClick={() => void exportReport('pdf')}>{exporting === 'pdf' ? t('preparingPdf') : t('exportPdf')}</button>
             <button className="drp-button drp-button-small" disabled={exporting !== null || refreshingParameters || filterLoading}
-              title={currentSnapshot.artifact.definition.kind === 'dashboard' ? 'The numbers behind each visual on this page, one sheet each' : 'The report data'}
-              onClick={() => void exportReport('xlsx')}>{exporting === 'xlsx' ? 'Preparing Excel…' : 'Export Excel'}</button>
+              title={currentSnapshot.artifact.definition.kind === 'dashboard' ? t('excelTitleDashboard') : t('excelTitleReport')}
+              onClick={() => void exportReport('xlsx')}>{exporting === 'xlsx' ? t('preparingExcel') : t('exportExcel')}</button>
+            </>}
           </div>
         </div>
         {exportError && <ErrorNotice error={exportError.reason} retry={() => void exportReport(exportError.format)} />}
-        <ParameterBar
-          parameters={parametersOf([...new Set((currentSnapshot.artifact.definition.kind === 'report' ? currentSnapshot.artifact.definition.components : dashboardWidgetsOf(currentSnapshot.artifact.definition)).map(component => component.query.datasetId))].map(id => currentSnapshot.datasets.find(item => item.id === id)))}
-          applied={runtimeValues} busy={refreshingParameters} onApply={applyParameters} />
+        {lockedFields.length > 0 && !filterLoading && !refreshingParameters && Object.keys(results).length > 0 && Object.values(results).every(item => item.rows.length === 0)
+          && <div className="drp-notice" role="status"><strong>{t('lockedEmptyTitle')}</strong>
+            <p>{runtimeValues ? t('lockedEmptyParams') : t('lockedEmpty')}</p></div>}
+        {allowParameters && <ParameterBar
+          parameters={parametersOf([...new Set((currentSnapshot.artifact.definition.kind === 'report' ? currentSnapshot.artifact.definition.components : dashboardWidgetsOf(currentSnapshot.artifact.definition)).map(component => component.query.datasetId))].map(id => currentSnapshot.datasets.find(item => item.id === id)))
+            .filter(parameter => !lockedParameters.some(name => name.toLowerCase() === parameter.name.toLowerCase()))}
+          applied={runtimeValues} busy={refreshingParameters} onApply={applyParameters} />}
         {parameterError !== null && <ErrorNotice error={parameterError} />}
         {currentSnapshot.artifact.definition.kind === 'report' && currentSnapshot.artifact.definition.schemaVersion === 2
           ? <div className={`drp-published-page drp-published-page-${currentSnapshot.artifact.definition.page.orientation}`}
             style={{ padding: `${currentSnapshot.artifact.definition.page.marginsMm.topMm}mm ${currentSnapshot.artifact.definition.page.marginsMm.rightMm}mm ${currentSnapshot.artifact.definition.page.marginsMm.bottomMm}mm ${currentSnapshot.artifact.definition.page.marginsMm.leftMm}mm` }}>
             <div className="drp-published-header">{currentSnapshot.artifact.definition.page.header}</div>
             {currentSnapshot.artifact.definition.components.map(component => <ReportTable key={component.id}
-              result={results[component.id] ?? currentSnapshot.baseResults[component.id]!} dataset={{ fields: [] }} measures={component.query.measures}
+              result={results[component.id] ?? currentSnapshot.baseResults[component.id]!} dataset={currentSnapshot.datasets.find(item => item.id === component.query.datasetId) ?? { fields: [] }} measures={component.query.measures}
               formats={currentSnapshot.artifact.definition.kind === 'report' && currentSnapshot.artifact.definition.schemaVersion === 2 ? currentSnapshot.artifact.definition.formats : []}
               grouping={currentSnapshot.artifact.definition.kind === 'report' && currentSnapshot.artifact.definition.schemaVersion === 2 ? currentSnapshot.artifact.definition.grouping : undefined} />)}
-            <div className="drp-published-footer"><span>{currentSnapshot.artifact.definition.page.footer}</span>{currentSnapshot.artifact.definition.page.showPageNumber && <span>Page 1</span>}</div>
+            <div className="drp-published-footer"><span>{currentSnapshot.artifact.definition.page.footer}</span>{currentSnapshot.artifact.definition.page.showPageNumber && <span>{t('pageOne')}</span>}</div>
           </div>
           : <>
             {currentSnapshot.artifact.definition.kind === 'dashboard' && activeFilter && (
               <div className="drp-filter-banner" role="status">
                 <span className="drp-filter-banner-text">
-                  Filtered by <strong>{currentSnapshot.datasets.flatMap(item => item.fields).find(field => field.id === activeFilter.field)?.label ?? activeFilter.field}: {describeActive(activeFilter)}</strong>
-                  {filterLoading && <span className="drp-filter-spinner"> (Updating…)</span>}
+                  {t('filteredBy')} <strong>{currentSnapshot.datasets.flatMap(item => item.fields).find(field => field.id === activeFilter.field)?.label ?? activeFilter.field}: {describeActive(activeFilter)}</strong>
+                  {filterLoading && <span className="drp-filter-spinner">{t('updating')}</span>}
                 </span>
                 <button
                   className="drp-button drp-button-small drp-filter-clear-btn"
                   onClick={() => setActiveFilter(null)}
                 >
-                  Clear filter ✕
+                  {t('clearFilter')}
                 </button>
               </div>
             )}
@@ -336,13 +371,13 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
               const dataset = currentSnapshot.datasets.find(item => item.id === page.widgets[0]?.query.datasetId);
               const applied = [...(def.filters ?? []), ...(page.filters ?? [])];
               return <>
-                {def.pages.length > 1 && <div className="drp-bi-pages drp-bi-pages-viewer" role="tablist" aria-label="Dashboard pages">
+                {def.pages.length > 1 && <div className="drp-bi-pages drp-bi-pages-viewer" role="tablist" aria-label={t('dashboardPages')}>
                   {def.pages.map(item => <div key={item.id} className={`drp-bi-page-tab${item.id === page.id ? ' active' : ''}`}>
                     <button type="button" role="tab" aria-selected={item.id === page.id} onClick={() => { setActivePageId(item.id); setActiveFilter(null); setDrillPaths({}); }}>{item.name}</button>
                   </div>)}
                 </div>}
-                {applied.length > 0 && <div className="drp-applied-filters" role="note" aria-label="Filters applied to this page">
-                  <strong>Filters</strong><FilterSummary filters={applied} dataset={dataset} />
+                {applied.length > 0 && <div className="drp-applied-filters" role="note" aria-label={t('pageFilters')}>
+                  <strong>{t('filters')}</strong><FilterSummary filters={applied} dataset={dataset} />
                 </div>}
               </>;
             })()}
@@ -358,7 +393,7 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
                   if (!res) return null;
                   const isDashboard = currentSnapshot.artifact.definition.kind === 'dashboard';
                   const dataset = currentSnapshot.datasets.find(item => item.id === component.query.datasetId);
-                  const title = visualTitle(component, dataset, res);
+                  const title = visualTitle(component, dataset, res, t.locale);
                   const widget = 'layout' in component ? component : undefined;
                   const levels = widget ? drillLevelsOf(widget).length : 0;
                   const path = widget ? drillPaths[component.id] ?? [] : [];
@@ -398,7 +433,7 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
                         query={shown?.query ?? component.query}
                         view={tableViews[component.id] ? 'table' : 'visual'}
                         height={layout ? bodyHeightForRows(layout.h) - (levels >= 2 ? DRILL_BAR_HEIGHT : 0) : chartHeightForRows(undefined)}
-                        columnLabels={isDashboard ? columnLabelsFor(component.query, dataset, component) : undefined}
+                        columnLabels={columnLabelsFor(component.query, dataset, component, t.locale)}
                         title={isDashboard && showTitle ? title : undefined}
                         encoding={encoding}
                         onSelectValues={isDashboard ? handleSelectValues : undefined}
@@ -414,8 +449,8 @@ export function ReportViewer({ client: propClient, artifactId: propArtifactId, r
               const res = widget ? results[widget.id] ?? currentSnapshot.baseResults[widget.id] : undefined;
               if (!widget || !res) return null;
               const dataset = currentSnapshot.datasets.find(item => item.id === widget.query.datasetId);
-              return <VisualFocusDialog title={visualTitle(widget, dataset, res)} onClose={() => setFocusId(null)}>
-                <ResultVisual result={res} type={widget.type} options={widget.options} query={widget.query} encoding={widget.encoding} onSelectValues={handleSelectValues} columnLabels={columnLabelsFor(widget.query, dataset, widget)} title={visualTitle(widget, dataset, res)} view={tableViews[widget.id] ? 'table' : 'visual'} height={480} activeFilter={activeFilter} onSelectDimension={handleSelectDimension} />
+              return <VisualFocusDialog title={visualTitle(widget, dataset, res, t.locale)} onClose={() => setFocusId(null)}>
+                <ResultVisual result={res} type={widget.type} options={widget.options} query={widget.query} encoding={widget.encoding} onSelectValues={handleSelectValues} columnLabels={columnLabelsFor(widget.query, dataset, widget, t.locale)} title={visualTitle(widget, dataset, res, t.locale)} view={tableViews[widget.id] ? 'table' : 'visual'} height={480} activeFilter={activeFilter} onSelectDimension={handleSelectDimension} />
               </VisualFocusDialog>;
             })()}
           </>}

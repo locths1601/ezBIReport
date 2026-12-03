@@ -1,22 +1,13 @@
 # HR records sample ("Quản lý hồ sơ nhân sự")
 
-Synthetic data: 60 employee records identified by codes `NV001`–`NV060`, with no names or other personal data. The same rows feed the Development demo (`DemoHrFixture.cs`), this SQL script and the tests. Regenerate everything with:
+Synthetic data: 60 employee records identified by codes `NV001`–`NV060`, with no names or other personal data. The same rows feed this SQL script, the dashboard definition and the expected totals used by the contract tests. Regenerate everything with:
 
 ```bash
-python scripts/generate-hr-sample.py      # data, SQL script, tests/fixtures/hr-expected.json
-python scripts/generate-hr-dashboard.py   # dashboard definition
+python scripts/generate-hr-sample.py      # 01_hr_records_tenant.sql, tests/fixtures/hr-expected.json
+python scripts/generate-hr-dashboard.py   # hr-records-dashboard.json
 ```
 
-## Development demo (no SQL Server)
-
-Nothing to set up. Start the demo API and Studio. Then:
-
-1. **Data sources** → `hr-records` shows the dataset `hr.employees`.
-2. Open the published dashboard **Quản lý hồ sơ nhân sự**:
-   - in the host demo at `http://127.0.0.1:5174/?artifact=hr-records-dashboard`, or
-   - from the library in Studio.
-
-## SQL Server (SQL metadata mode)
+## Set up on SQL Server
 
 Use a **dedicated, disposable** tenant database. Never use the DRP metadata database or a production database. Steps 1, 2, 3 and 5 are for the platform operator; step 4 is for a Data Engineer in the UI.
 
@@ -47,7 +38,7 @@ Use a **dedicated, disposable** tenant database. Never use the DRP metadata data
    - **Data sources** → **+ Register connection**: alias `hr-records`, reader credential `env:DRP_SOURCE_HR_SAMPLE` → **Test connection**.
    - **Approve a view**: `reporting.v_EmployeeRecords`, display name `Hồ sơ nhân sự`.
    - **New dataset from this view**: dataset ID `hr.employees`, business grain `Một dòng cho mỗi nhân sự`. Set the field IDs, roles and calculations from the table below, then **Validate** and **Publish**.
-5. **Grant the dataset** to report users in `drp.DatasetGrants`. Then build the dashboard in Studio. You can also create it through `POST /v1/artifacts` with the definition in `backend/Reporting.Infrastructure/Fixtures/hr-records-dashboard.json`, which uses the same field IDs.
+5. **Grant the dataset** to report users in `drp.DatasetGrants`. Then build the dashboard in Studio. You can also create it through `POST /v1/artifacts` with the definition in [`hr-records-dashboard.json`](hr-records-dashboard.json) (this folder), which uses the same field IDs, and then publish it.
 
 | View column | Field ID | Label | Role | Calculations |
 |---|---|---|---|---|
@@ -64,4 +55,4 @@ Use a **dedicated, disposable** tenant database. Never use the DRP metadata data
 | MissingDocuments | missingDocuments | Số giấy tờ còn thiếu | measure | sum, avg, min, max, count |
 | SeniorityYears | seniorityYears | Thâm niên (năm) | measure | sum, avg, min, max |
 
-Status: the SQL path has **not been run** in this repository's test environment (no disposable SQL Server). The demo path is covered by the automated tests in [TC-HR-DASHBOARD](../../../docs/test-cases/TC-HR-DASHBOARD.md).
+Status: this path has **not been run** in this repository's test environment (no disposable SQL Server). The in-memory demo path and its automated HTTP and browser tests were removed with Demo mode on 2026-11-25; only the dashboard definition and expected totals are still checked automatically. See [TC-HR-DASHBOARD](../../../docs/test-cases/TC-HR-DASHBOARD.md).

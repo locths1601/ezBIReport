@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReportingClient } from '@drp/client';
 import type { AdminAccessCatalog, AdminApiClient } from '@drp/contracts';
 import { ApiClientManager } from './api-client-manager';
+import { LocaleProvider } from './i18n/core';
 
 afterEach(cleanup);
 const id = 'drpc_' + 'a'.repeat(32);
@@ -94,5 +95,21 @@ describe('ApiClientManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rotate secret' }));
     expect((await screen.findByLabelText('Client secret')).textContent).toBe('drps_' + 'R'.repeat(43));
     expect(client.rotateApiClientSecret).toHaveBeenCalledWith(id);
+  });
+});
+
+describe('ApiClientManager in Vietnamese', () => {
+  it('shows the heading, buttons and scopes in Vietnamese', async () => {
+    render(<LocaleProvider locale="vi"><ApiClientManager client={mockClient()} /></LocaleProvider>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'API client' })).toBeTruthy();
+    const item = screen.getByRole('button', { name: /HR portal/ });
+    expect(within(item).getByText('Chưa dùng lần nào')).toBeTruthy();
+    expect(within(item).getByText('Đọc dataset')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '+ API client mới' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'API client mới' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tạo client' })).toBeTruthy();
+    fireEvent.click(item);
+    expect(screen.getByRole('button', { name: 'Đổi secret' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Báo cáo và dashboard' })).toBeTruthy();
   });
 });
