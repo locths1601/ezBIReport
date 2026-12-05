@@ -556,7 +556,7 @@ export function VisualFocusDialog({ title, onClose, returnFocus, children }: { t
 
 export interface VisualMenuItem { id: string; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
 
-/** The "…" menu on a Power BI-style visual (Radix DropdownMenu, ADR-020). */
+/** The "…" menu on a Power BI-style visual (React Aria menu, ADR-038). */
 export function VisualMenu({ title, items }: { title: string; items: VisualMenuItem[] }) {
   const t = useT(visualDesignerMessages);
   return <div className="drp-visual-menu" onClick={event => event.stopPropagation()}>

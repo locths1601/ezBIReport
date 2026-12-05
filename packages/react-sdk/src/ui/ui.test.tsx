@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Menu, MultiSelect, Select, Toggle } from './index';
-import { openMultiSelect, pickOption } from './test-utils';
+import { openMultiSelect, pickOption, pressEnter, selectTrigger } from './test-utils';
 
 afterEach(cleanup);
 
@@ -9,7 +9,7 @@ describe('ui primitives', () => {
   it('opens a select from the keyboard and picks an option', async () => {
     const onChange = vi.fn();
     render(<Select label="Legend position" value="top" onChange={onChange} options={[{ value: 'top', label: 'Top' }, { value: 'right', label: 'Right' }]} />);
-    const trigger = screen.getByRole('combobox', { name: 'Legend position' });
+    const trigger = selectTrigger('Legend position');
     expect(trigger.textContent).toContain('Top');
     await pickOption('Legend position', 'Right');
     expect(onChange).toHaveBeenCalledWith('right');
@@ -18,7 +18,7 @@ describe('ui primitives', () => {
   it('maps an empty value to the placeholder option', async () => {
     const onChange = vi.fn();
     render(<Select label="Group by" value="" onChange={onChange} options={[{ value: '', label: 'Each date' }, { value: 'month', label: 'Month' }]} />);
-    expect(screen.getByRole('combobox', { name: 'Group by' }).textContent).toContain('Each date');
+    expect(selectTrigger('Group by').textContent).toContain('Each date');
     await pickOption('Group by', 'Month');
     expect(onChange).toHaveBeenCalledWith('month');
   });
@@ -27,7 +27,7 @@ describe('ui primitives', () => {
     const onSelect = vi.fn();
     const onToggle = vi.fn();
     render(<><Menu label="More options for Sales" items={[{ id: 'a', label: 'Duplicate', onSelect }]} /><Toggle label="Show legend" checked={false} onChange={onToggle} /></>);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'More options for Sales' }), { key: 'Enter' });
+    await pressEnter(screen.getByRole('button', { name: 'More options for Sales' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
     expect(onSelect).toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('Show legend'));
@@ -47,6 +47,10 @@ describe('ui primitives', () => {
     expect(screen.getByRole('menu', { name: 'Calculations for Revenue' })).toBeTruthy();
     fireEvent.click(items[2]);
     expect(onChange).toHaveBeenLastCalledWith([]);
+    // The open list hides the rest of the page from assistive tech, so close it before reading the trigger.
+    const menu = screen.getByRole('menu', { name: 'Calculations for Revenue' });
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    fireEvent.keyUp(menu, { key: 'Escape' });
     rerender(<MultiSelect label="Calculations for Revenue" value={[]} onChange={onChange} options={options} placeholder="None" />);
     expect(screen.getByRole('button', { name: 'Calculations for Revenue' }).textContent).toContain('None');
   });

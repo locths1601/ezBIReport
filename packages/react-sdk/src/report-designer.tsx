@@ -83,9 +83,11 @@ export function fieldTypeLabel(dataType: DataType, locale: DrpLocale = 'en'): st
   return say(locale, `type.${dataType}`);
 }
 
-export function FieldTypeChip({ dataType }: { dataType: DataType }) {
+export function FieldTypeChip({ dataType, compact = false }: { dataType: DataType; compact?: boolean }) {
   const t = useT(reportDesignerMessages);
   const glyph = dataType === 'date' ? '📅' : dataType === 'string' ? 'Aa' : '#';
+  // Compact keeps only the glyph on screen (narrow lists); the type stays in the row's name and tooltip.
+  if (compact) return <span className={`drp-type-chip drp-type-${dataType} drp-type-chip-compact`}><span aria-hidden="true">{glyph}</span><span className="drp-sr-only">{t(`type.${dataType}`)}</span></span>;
   return <span className={`drp-type-chip drp-type-${dataType}`}><span aria-hidden="true">{glyph}</span> {t(`type.${dataType}`)}</span>;
 }
 
@@ -314,7 +316,7 @@ export const FieldExplorer = memo(function FieldExplorer({ dataset, dimensions, 
                 onClick={() => onToggle(field)}
               >
                 <span className="drp-field-grip" aria-hidden="true">⠿</span>
-                <FieldTypeChip dataType={field.dataType} />
+                <FieldTypeChip dataType={field.dataType} compact />
                 <span className="drp-field-row-name">{field.label}</span>
                 <span className="drp-field-row-action" aria-hidden="true">{added ? '✓' : '+'}</span>
               </button>
@@ -687,9 +689,12 @@ function ColumnRow(props: ColumnsPanelProps & { column: ReportColumn; position: 
     <div className="drp-column-main">
       <span className="drp-drag-handle" aria-hidden="true" title={t('columns.dragHandle')}>⠿</span>
       <div className="drp-column-name">
-        <strong>{field?.label ?? column.label}</strong>
-        <FieldTypeChip dataType={column.dataType} />
+        <strong title={field?.label ?? column.label}>{field?.label ?? column.label}</strong>
       </div>
+      <button type="button" className="drp-icon-button drp-icon-danger" aria-label={t('columns.removeNamed', { label: column.label })} title={t('columns.removeTitle')} disabled={disabled} onClick={() => props.onRemove(column)}>✕</button>
+    </div>
+    <div className="drp-column-tools">
+      <FieldTypeChip dataType={column.dataType} />
       <div className="drp-column-actions">
         <button type="button" className="drp-icon-button" aria-label={t('columns.moveUpNamed', { label: column.label })} title={t('columns.moveUp')} disabled={disabled || position === 0} onClick={() => props.onMove(column, position - 1)}>↑</button>
         <button type="button" className="drp-icon-button" aria-label={t('columns.moveDownNamed', { label: column.label })} title={t('columns.moveDown')} disabled={disabled || position === count - 1} onClick={() => props.onMove(column, position + 1)}>↓</button>
@@ -703,7 +708,6 @@ function ColumnRow(props: ColumnsPanelProps & { column: ReportColumn; position: 
         >
           {sortEntry ? `${sortEntry.direction === 'asc' ? '▲' : '▼'}${sort.length > 1 ? sortIndex + 1 : ''}` : '⇅'}
         </button>
-        <button type="button" className="drp-icon-button drp-icon-danger" aria-label={t('columns.removeNamed', { label: column.label })} title={t('columns.removeTitle')} disabled={disabled} onClick={() => props.onRemove(column)}>✕</button>
       </div>
     </div>
     <div className="drp-column-settings">

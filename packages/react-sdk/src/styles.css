@@ -272,7 +272,8 @@
 .drp-interactive-dimmed { opacity: 0.38 !important; transition: opacity 0.2s ease; }
 
 /* ─── 3-Column Studio Architecture (Blueprint S-05 & S-06) ─── */
-.drp-studio-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: white; border: 1px solid var(--drp-line); border-radius: 10px; padding: 14px 22px; margin-bottom: 20px; box-shadow: 0 2px 8px #1e3e3505; }
+.drp-studio-topbar { position: sticky; top: var(--drp-sticky-top, 0px); z-index: 12; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: white; border: 1px solid var(--drp-line); border-radius: 10px; padding: 14px 22px; margin-bottom: 20px; box-shadow: 0 2px 8px #1e3e3505; }
+@media (max-width: 760px) { .drp-studio-topbar { position: static; } }
 .drp-studio-topbar-left { display: flex; align-items: center; gap: 20px; flex: 1; min-width: 0; }
 .drp-studio-title-block { flex: 1; min-width: 0; }
 .drp-studio-title-block .drp-eyebrow { margin-bottom: 2px; }
@@ -515,6 +516,7 @@
 .drp-field-row-action { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #c9d8d2; color: var(--drp-teal); font-weight: 700; flex-shrink: 0; }
 .drp-field-row.added .drp-field-row-action { background: var(--drp-teal); border-color: var(--drp-teal); color: white; }
 .drp-type-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; color: #42605a; background: #eef3f1; white-space: nowrap; flex-shrink: 0; }
+.drp-type-chip-compact { min-width: 24px; justify-content: center; padding: 1px 4px; }
 .drp-type-date { background: #eef1fb; color: #3b4d8f; }
 .drp-type-decimal, .drp-type-integer { background: #f6f0e6; color: #6e4a10; }
 .drp-field-none { font-size: 12px; }
@@ -542,6 +544,7 @@
 .drp-segmented button.active { background: #e3f2ed; color: #0d5b52; font-weight: 650; }
 .drp-segmented-compact button { padding: 5px 10px; }
 .drp-zoom-control { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #5d6f6b; }
+.drp-zoom-control > span { white-space: nowrap; }
 .drp-zoom-control .drp-input { width: auto; }
 .drp-preview-status { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #eef2f1; color: #4b605b; white-space: nowrap; }
 .drp-preview-ok { background: #e6f3ee; color: #1d5f50; }
@@ -627,7 +630,7 @@
 .drp-column-main .drp-drag-handle { cursor: grab; color: #8a9a96; }
 .drp-column-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .drp-column-name strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drp-column-name .drp-type-chip { align-self: flex-start; }
+.drp-column-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .drp-column-actions { display: flex; gap: 3px; }
 .drp-column-actions .drp-icon-button { min-width: 26px; height: 26px; font-size: 12px !important; }
 .drp-column-settings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -941,10 +944,10 @@
 .drp-bi-ribbon { padding: 6px 10px; gap: 8px; }
 .drp-bi-ribbon .drp-bi-message { flex: 1; min-width: 0; margin: 0; padding: 0 6px; border: 0; background: none; font-size: 12px; color: var(--drp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ═══ DRP theme 2026 (ADR-020) ══════════════════════════════════════════════
-   Design tokens and modern control styles. Radix primitives in src/ui/ bring
-   behaviour only; everything visual is here. Later rules override the older
-   control styles above. */
+/* ═══ DRP theme 2026 (ADR-020, primitives per ADR-038) ══════════════════════
+   Design tokens and modern control styles. React Aria Components in src/ui/
+   bring behaviour only; everything visual is here. Later rules override the
+   older control styles above. */
 .drp, .drp-app {
   --drp-ink: #0f172a;
   --drp-muted: #64748b;
@@ -991,7 +994,7 @@
 }
 .drp .drp-icon-button:hover:not(:disabled) { background: var(--drp-hover); color: var(--drp-ink); border-color: transparent; }
 .drp .drp-icon-button-small { min-width: 26px; height: 26px; font-size: 13px; }
-.drp .drp-icon-button.active, .drp .drp-icon-button[aria-pressed="true"], .drp .drp-icon-button[data-state="open"] { background: var(--drp-accent-soft); color: var(--drp-accent); border-color: transparent; }
+.drp .drp-icon-button.active, .drp .drp-icon-button[aria-pressed="true"], .drp .drp-icon-button[aria-expanded="true"] { background: var(--drp-accent-soft); color: var(--drp-accent); border-color: transparent; }
 .drp .drp-link-button { color: var(--drp-accent); font-weight: 550; }
 
 /* Inputs and the remaining native selects */
@@ -1011,7 +1014,8 @@
 .drp .drp-check-label { font-size: 13px; color: #334155; }
 .drp .drp-check-label input, .drp input[type="checkbox"], .drp input[type="radio"] { accent-color: var(--drp-accent); width: 15px; height: 15px; }
 
-/* Radix select trigger */
+/* Select trigger (React Aria Components, ADR-038). The component root only groups; the button lays out. */
+.drp .drp-ui-select-root { display: contents; }
 .drp .drp-ui-select {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
   height: 32px; padding: 0 8px 0 10px; border-radius: var(--drp-radius); border: 1px solid var(--drp-line-strong);
@@ -1020,18 +1024,18 @@
 }
 .drp .drp-ui-select > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drp .drp-ui-select:hover:not(:disabled) { border-color: #94a3b8; }
-.drp .drp-ui-select:focus-visible, .drp .drp-ui-select[data-state="open"] { outline: none; border-color: var(--drp-accent); box-shadow: 0 0 0 3px var(--drp-accent-ring); }
-.drp .drp-ui-select[data-placeholder] { color: var(--drp-muted); }
+.drp .drp-ui-select:focus-visible, .drp .drp-ui-select[data-focus-visible], .drp .drp-ui-select[aria-expanded="true"] { outline: none; border-color: var(--drp-accent); box-shadow: 0 0 0 3px var(--drp-accent-ring); }
+.drp .drp-ui-select[data-placeholder], .drp .drp-ui-select [data-placeholder] { color: var(--drp-muted); }
 .drp .drp-ui-select-sm { height: 28px; font-size: 12px; padding: 0 6px 0 8px; }
 .drp .drp-ui-select-icon { display: inline-flex; color: var(--drp-muted); flex: none; }
 
 /* Popups: select lists, menus, popovers, tooltips */
 .drp-ui-popup {
-  z-index: 2000; min-width: max(160px, var(--radix-select-trigger-width, 0px), var(--radix-dropdown-menu-trigger-width, 0px));
-  max-height: min(360px, var(--radix-select-content-available-height, 360px), var(--radix-dropdown-menu-content-available-height, 360px));
+  z-index: 2000; min-width: max(160px, var(--trigger-width, 0px));
+  max-height: 360px;
   overflow: auto; padding: 4px; background: var(--drp-surface); border: 1px solid var(--drp-line); border-radius: 10px;
   box-shadow: var(--drp-shadow-pop); color: var(--drp-ink); font-size: 13px; line-height: 1.4;
-  transform-origin: var(--radix-popper-transform-origin); animation: drp-pop-in .12s ease-out;
+  animation: drp-pop-in .12s ease-out;
 }
 @keyframes drp-pop-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .drp-ui-popup { animation: none; } }
@@ -1039,28 +1043,30 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 6px;
   cursor: pointer; outline: none; user-select: none; color: var(--drp-ink);
 }
-.drp-ui-item[data-highlighted] { background: var(--drp-hover); }
-.drp-ui-item[data-state="checked"] { color: var(--drp-accent); font-weight: 600; }
+.drp-ui-item[data-highlighted], .drp-ui-item[data-focused] { background: var(--drp-hover); }
+.drp-ui-item[data-selected] { color: var(--drp-accent); font-weight: 600; }
 .drp-ui-item[data-disabled] { opacity: .45; cursor: not-allowed; }
 .drp-ui-item kbd { font: 11px ui-monospace, monospace; color: var(--drp-muted); }
 .drp-ui-item-danger { color: var(--drp-danger); }
-.drp-ui-item-danger[data-highlighted] { background: #fef3f2; }
+.drp-ui-item-danger[data-highlighted], .drp-ui-item-danger[data-focused] { background: #fef3f2; }
 .drp-ui-item-indicator { display: inline-flex; color: var(--drp-accent); }
 .drp-ui-check-item { justify-content: flex-start; gap: 8px; }
 .drp-ui-checkbox { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border: 1.5px solid #94a3b8; border-radius: 4px; background: var(--drp-surface); color: #fff; }
-.drp-ui-check-item[data-state="checked"] .drp-ui-checkbox { background: var(--drp-accent); border-color: var(--drp-accent); }
+.drp-ui-check-item[data-selected] .drp-ui-checkbox { background: var(--drp-accent); border-color: var(--drp-accent); }
 .drp-ui-check-item .drp-ui-checkbox svg { width: 12px; height: 12px; }
 .drp .drp-ui-multiselect { text-align: left; }
-.drp-ui-popover { padding: 12px; max-height: min(70vh, var(--radix-popover-content-available-height, 70vh)); width: min(560px, calc(100vw - 24px)); }
+.drp-ui-popover { padding: 12px; max-height: 70vh; width: min(560px, calc(100vw - 24px)); }
+.drp-ui-dialog { outline: none; }
 .drp-ui-tooltip { z-index: 2100; padding: 4px 8px; border-radius: 6px; background: #0f172a; color: #fff; font-size: 12px; box-shadow: var(--drp-shadow-md); animation: drp-pop-in .1s ease-out; }
 
 /* Switch */
-.drp .drp-ui-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155; margin: 4px 0; }
-.drp .drp-ui-toggle label { cursor: pointer; }
-.drp .drp-ui-switch { position: relative; flex: none; width: 32px; height: 18px; padding: 0; border: 0; border-radius: 999px; background: var(--drp-line-strong); transition: background .15s; cursor: pointer; }
-.drp .drp-ui-switch[data-state="checked"] { background: var(--drp-accent); }
-.drp .drp-ui-switch-thumb { display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .25); transform: translateX(2px); transition: transform .15s; }
-.drp .drp-ui-switch[data-state="checked"] .drp-ui-switch-thumb { transform: translateX(16px); }
+.drp .drp-ui-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155; margin: 4px 0; cursor: pointer; }
+.drp .drp-ui-toggle[data-disabled] { cursor: not-allowed; opacity: .6; }
+.drp .drp-ui-switch { position: relative; flex: none; display: inline-block; width: 32px; height: 18px; border-radius: 999px; background: var(--drp-line-strong); transition: background .15s; }
+.drp .drp-ui-toggle[data-selected] .drp-ui-switch { background: var(--drp-accent); }
+.drp .drp-ui-toggle[data-focus-visible] .drp-ui-switch { box-shadow: 0 0 0 3px var(--drp-accent-ring); }
+.drp .drp-ui-switch-thumb { display: block; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .25); transform: translateX(2px); transition: transform .15s; }
+.drp .drp-ui-toggle[data-selected] .drp-ui-switch-thumb { transform: translateX(16px); }
 
 /* Pill tabs and segmented controls */
 .drp .drp-tablist, .drp .drp-segmented, .drp .drp-kind-toggle { display: flex; gap: 2px; padding: 3px; background: var(--drp-hover); border: 0; border-radius: 9px; overflow: visible; }
@@ -2268,6 +2274,7 @@
   max-width: 100%;
   overflow-x: clip;
 }
+.drp-app { --drp-sticky-top: 52px; }
 .drp-app .drp-app-topbar {
   height: 44px;
   padding: 0 14px;

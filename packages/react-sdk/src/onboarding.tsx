@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DropdownMenu } from 'radix-ui';
+import { Button, Header, Menu as AriaMenu, MenuItem as AriaMenuItem, MenuSection, MenuTrigger, Popover as AriaPopover, Separator } from 'react-aria-components';
 import { renderRich, translate, useI18n, type DrpLocale, type MessageKey, type Params } from './i18n/core';
 import { onboardingMessages } from './i18n/messages/onboarding';
 
@@ -250,23 +250,23 @@ export interface HelpMenuProps {
 export function HelpMenu({ tours, done, onStart, onWelcome, labels }: HelpMenuProps) {
   const text = useLabels(labels);
   const left = tours.filter(tour => !done.includes(tour.id)).length;
-  return <DropdownMenu.Root modal={false}>
-    <DropdownMenu.Trigger asChild>
-      <button type="button" className="drp-help-button" aria-label={left ? text.helpLeft(left) : text.help}>
-        <span aria-hidden="true">?</span><span className="drp-help-text">{text.help}</span>{left > 0 && <span className="drp-help-count" aria-hidden="true">{left}</span>}
-      </button>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu drp-help-menu" align="end" sideOffset={6} collisionPadding={8} aria-label={text.help}>
-        <DropdownMenu.Label className="drp-help-label">{text.checklist(tours.length - left, tours.length)}</DropdownMenu.Label>
-        {tours.map(tour => <DropdownMenu.Item key={tour.id} className="drp-ui-item drp-help-item" onSelect={() => onStart(tour.id)}>
-          <span className={`drp-help-check${done.includes(tour.id) ? ' done' : ''}`} aria-hidden="true">{done.includes(tour.id) ? '✓' : ''}</span>
-          <span><strong>{tour.title}</strong><small>{tour.summary}</small></span>
-          <span className="drp-visually-hidden">{done.includes(tour.id) ? text.tourDone : text.tourNotTaken}</span>
-        </DropdownMenu.Item>)}
-        <DropdownMenu.Separator className="drp-help-separator" />
-        <DropdownMenu.Item className="drp-ui-item" onSelect={onWelcome}>{text.showWelcome}</DropdownMenu.Item>
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>;
+  return <MenuTrigger>
+    <Button className="drp-help-button" aria-label={left ? text.helpLeft(left) : text.help}>
+      <span aria-hidden="true">?</span><span className="drp-help-text">{text.help}</span>{left > 0 && <span className="drp-help-count" aria-hidden="true">{left}</span>}
+    </Button>
+    <AriaPopover className="drp drp-ui-popup drp-ui-menu drp-help-menu" placement="bottom end" offset={6} containerPadding={8} maxHeight={480}>
+      <AriaMenu aria-label={text.help} onAction={key => key === '__welcome__' ? onWelcome() : onStart(String(key))}>
+        <MenuSection>
+          <Header className="drp-help-label">{text.checklist(tours.length - left, tours.length)}</Header>
+          {tours.map(tour => <AriaMenuItem key={tour.id} id={tour.id} textValue={tour.title} className="drp-ui-item drp-help-item">
+            <span className={`drp-help-check${done.includes(tour.id) ? ' done' : ''}`} aria-hidden="true">{done.includes(tour.id) ? '✓' : ''}</span>
+            <span><strong>{tour.title}</strong><small>{tour.summary}</small></span>
+            <span className="drp-visually-hidden">{done.includes(tour.id) ? text.tourDone : text.tourNotTaken}</span>
+          </AriaMenuItem>)}
+        </MenuSection>
+        <Separator className="drp-help-separator" />
+        <AriaMenuItem id="__welcome__" textValue={text.showWelcome} className="drp-ui-item">{text.showWelcome}</AriaMenuItem>
+      </AriaMenu>
+    </AriaPopover>
+  </MenuTrigger>;
 }

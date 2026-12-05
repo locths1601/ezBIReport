@@ -16,7 +16,7 @@
     "@drp/client": "0.1.0",
     "@drp/contracts": "0.1.0",
     "echarts": "6.1.0",
-    "radix-ui": "1.8.1"
+    "react-aria-components": "1.23.0"
   },
   "peerDependencies": {
     "react": "^19.2.0",

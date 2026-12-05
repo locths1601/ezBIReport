@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { pickOption, selectedValue } from './ui/test-utils';
+import { pickOption, selectTrigger, selectedValue } from './ui/test-utils';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
 import type { ArtifactDefinition, ArtifactResponse, DatasetDefinition, QueryRequest, QueryResult } from '@drp/contracts';
@@ -265,7 +265,7 @@ describe('ReportStudio', () => {
     const trigger = screen.getByRole('button', { name: 'Page setup, A4 · Landscape' });
     fireEvent.click(trigger);
     const dialog = screen.getByRole('dialog', { name: 'Page setup' });
-    await pickOption(within(dialog).getByRole('combobox', { name: 'Paper size' }), 'Custom size');
+    await pickOption(selectTrigger('Paper size', within(dialog)), 'Custom size');
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Paper width (mm)' }), { target: { value: '350' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
     expect(screen.queryByRole('dialog', { name: 'Page setup' })).toBeNull();
@@ -765,7 +765,7 @@ describe('Dashboard visual designer', () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
       expect(screen.getByRole('button', { name: 'Collapse Visualizations pane' }).getAttribute('aria-expanded')).toBe('true');
       expect(screen.getByRole('tab', { name: /Build/ }).getAttribute('aria-selected')).toBe('true');
-      expect(screen.getByRole('combobox', { name: 'Add a field to Category' })).toBeTruthy();
+      expect(selectTrigger('Add a field to Category')).toBeTruthy();
     } finally {
       scrollIntoView.mockRestore();
     }

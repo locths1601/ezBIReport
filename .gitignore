@@ -21,3 +21,6 @@ connections.json
 
 # Reference clone of Apache Superset (own Git history), used only for docs/GAP_ANALYSIS.md
 upstream/
+
+# graphify knowledge graph (local, regenerate with /graphify --update)
+graphify-out/

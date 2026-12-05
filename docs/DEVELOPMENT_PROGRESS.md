@@ -716,6 +716,26 @@ Owner: "tiếp tục nâng cấp UI/UX màn hình này" (Dataset management).
 - **Evidence:** `node scripts/verify.cjs` exit 0 with the SQL suite on `.\SQLEXPRESS02`: Python contracts 37, C# contracts 118, smoke 303, SQL suite 733 (14 new cache checks), check-i18n strict clean, typecheck, build, Vitest 384/384 (36 files). No `DRP_Task004%` database left behind.
 - **Not done:** speed not measured on `ezhr-prd` (no writer, schema not created: needs the DBA); the data source screen does not yet say whether the cache is available; migration 019 is not applied to the owner's metadata database (the API there refuses to start on 018 until it is).
 
+### 37. React Aria Components replace the Radix primitives (TASK-038, ADR-038; 2026-12-05, ready for review)
+
+- **Why:** the owner asked for a UI-library replacement fitting the tool's criteria (embedded SDK, no global CSS, `--drp-*` tokens, WCAG 2.2 AA) after the deployed walkthrough (docs/ux/UX-009); Radix development has slowed, and React Aria adds a path to keyboard drag & drop.
+- **What changed:** `react-aria-components` 1.23.0 (pinned, Apache-2.0) replaces `radix-ui` behind the ADR-020 wrappers in `packages/react-sdk/src/ui/` — Select/OptionSelect, Menu, MultiSelect (list still stays open while ticking), Popover, Toggle, IconButton — plus the date-field calendar popover and the onboarding HelpMenu. Wrapper APIs are unchanged; no screen file changed. `styles.css` state selectors moved to React Aria's data attributes (`data-selected`, `data-focused`, `aria-expanded`); `--radix-*` variables replaced by `--trigger-width` and fixed max-heights.
+- **Deliberate behaviour changes:** a select trigger is a `button` named "<shown value> <label>" (ARIA-wise richer than the old bare `combobox`); open popups are modal to assistive tech. Tests drive controls through `ui/test-utils.ts` (`pressEnter` — React Aria presses fire on key up — `selectTrigger`, `closeMenu`); jsdom gets a `CSS.escape` polyfill.
+- **Evidence:** Vitest 384/384 (36 files); `tsc` build clean; `THIRD_PARTY_NOTICES.md` regenerated (15 packages, Radix gone). Full verify gate: see TASK-038.
+- **Browser check (2026-12-05, local Studio, owner signed in):** Help menu, Zoom/Paper size selects, visual ⋯ menu, + Add field picker, Show title toggle all render and work at 1440×900; 390 px stacks correctly; no new console errors. The Radix-era `[data-state]`/`[data-highlighted]` duplicates in two rules can be dropped in a later cleanup.
+
+
+### 38. Studio designer polish from the owner's screenshot (2026-12-05)
+
+- **Why:** the owner's 1920×150 % screenshot of the Vietnamese report designer showed field names cut to one letter in the Cột cards ("E…"), truncated names in the Dataset Explorer, the "Thu phóng" label breaking mid-word, and the Save/Publish topbar scrolled out of view.
+- **What changed (frontend only):**
+  - Cột cards: the name now has its own full-width line (ellipsis + title tooltip, ✕ beside it); the type chip and ↑ ↓ ⇅ moved to a second row. Name width went from 63 px to 162 px at a 1536 px viewport.
+  - Dataset Explorer rows show a compact glyph-only type chip (`FieldTypeChip compact`); the full type stays in the row tooltip and accessible name.
+  - `.drp-zoom-control` labels no longer wrap mid-word.
+  - `.drp-studio-topbar` is sticky under the host topbar (`--drp-sticky-top`, set to 52 px by `.drp-app`; static under 760 px), so Save draft/Publish stay reachable — part of UX-009 U6.
+- **Found while testing:** switching the UI language discards an unsaved draft without a confirm → UX-009 U16 (not fixed here).
+- **Evidence:** Vitest 384/384, tsc clean, check-i18n strict clean; before/after measured in the browser pane on the dev build.
+
 ---
 
 ## 4. Commands Executed & Test Results

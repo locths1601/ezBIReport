@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openMultiSelect, pickOption, selectedValue } from './ui/test-utils';
+import { closeMenu, openMultiSelect, pickOption, selectTrigger, selectedValue } from './ui/test-utils';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
 import type { AdminApiClient, AdminGroup, AdminGroupWrite, AdminUpdateApiClientRequest, AdminUpdateUserRequest, AdminUser, ApprovedViewDetails, DatasetDraftResponse, DatasetDraftWrite, ExcelImportPreviewResponse, ExcelImportResponse } from '@drp/contracts';
@@ -93,6 +93,7 @@ describe('DatasetManager', () => {
     const regionItems = await openMultiSelect('Allowed calculations for Region');
     expect(regionItems.map(item => item.textContent)).toEqual(['Count', 'Distinct count']);
     fireEvent.click(regionItems[1]);
+    await closeMenu('Allowed calculations for Region');
     expect(screen.getByRole('button', { name: 'Allowed calculations for Region' }).textContent).toContain('Distinct count');
     expect(screen.queryByLabelText('Connection string')).toBeNull();
     expect(screen.queryByLabelText('SQL')).toBeNull();
@@ -120,7 +121,7 @@ describe('DatasetManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview selected sheet' }));
     await screen.findByRole('heading', { name: 'Schema review' });
     await waitFor(() => expect(client.previewExcelImport).toHaveBeenCalledTimes(2));
-    await pickOption(screen.getAllByLabelText('Data type')[1]!, { value: 'string' });
+    await pickOption(selectTrigger('Data type for Amount'), { value: 'string' });
     fireEvent.click(screen.getByRole('button', { name: 'Import snapshot' }));
     await waitFor(() => expect(client.importExcelSnapshot).toHaveBeenCalledTimes(1));
     expect(vi.mocked(client.importExcelSnapshot).mock.calls[0]).toEqual([

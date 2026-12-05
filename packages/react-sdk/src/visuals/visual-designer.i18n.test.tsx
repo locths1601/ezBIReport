@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { DashboardWidget, DatasetDefinition } from '@drp/contracts';
 import { LocaleProvider } from '../i18n/core';
 import { BuildPane, FormatPane, VisualizationsPane } from './visual-designer';
+import { selectTrigger } from '../ui/test-utils';
 
 afterEach(cleanup);
 
@@ -40,7 +41,7 @@ describe('visual designer in English (ADR-033 keeps the wording byte for byte)',
     expect(screen.getByRole('heading', { name: 'Value' })).toBeTruthy();
     expect(screen.getByText('Required')).toBeTruthy();
     expect(screen.getByText('The number to show. Drag a field here or pick one below.')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Add a field to Value' })).toBeTruthy();
+    expect(selectTrigger('Add a field to Value')).toBeTruthy();
   });
 
   it('keeps the format panel wording', () => {
@@ -61,7 +62,7 @@ describe('visual designer in Vietnamese (ADR-033 phase 2)', () => {
     expect(screen.getByRole('heading', { name: 'Giá trị' })).toBeTruthy();
     expect(screen.getByText('Bắt buộc')).toBeTruthy();
     expect(screen.getByText('Con số cần hiển thị. Kéo một trường vào đây hoặc chọn bên dưới.')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Thêm trường vào Giá trị' })).toBeTruthy();
+    expect(selectTrigger('Thêm trường vào Giá trị')).toBeTruthy();
   });
 
   it('translates the gallery, its groups and the add buttons', () => {

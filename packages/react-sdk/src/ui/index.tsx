@@ -1,12 +1,19 @@
-import { Children, forwardRef, isValidElement, useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import { Children, forwardRef, isValidElement, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../i18n/core';
 import { commonMessages } from '../i18n/messages/common';
-import { DropdownMenu, Popover as RadixPopover, Select as RadixSelect, Switch as RadixSwitch, Tooltip as RadixTooltip } from 'radix-ui';
+import {
+  Button, Dialog, DialogTrigger, ListBox, ListBoxItem,
+  Menu as AriaMenu, MenuItem as AriaMenuItem, MenuTrigger,
+  Popover as AriaPopover, Select as AriaSelect, SelectValue,
+  Switch as AriaSwitch, Tooltip as AriaTooltip, TooltipTrigger,
+  type Key,
+} from 'react-aria-components';
 
 /*
- * DRP controls on Radix UI primitives (ADR-020). Radix gives focus, keyboard and ARIA behaviour
- * without any CSS; the look comes from the DRP theme in styles.css. Portalled parts carry the
- * `drp` class so theme tokens apply outside the SDK root, and sit above full-screen mode.
+ * DRP controls on React Aria Components (ADR-038, formerly Radix per ADR-020). React Aria gives
+ * focus, keyboard and ARIA behaviour without any CSS; the look comes from the DRP theme in
+ * styles.css. Portalled parts carry the `drp` class so theme tokens apply outside the SDK root,
+ * and sit above full-screen mode.
  */
 
 const Chevron = () => <svg className="drp-ui-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -39,31 +46,44 @@ export interface SelectProps {
 export function Select({ label, value, onChange, options, id, placeholder, disabled, size = 'md', className = '' }: SelectProps) {
   const t = useT(commonMessages);
   const empty = options.find(option => option.value === '');
-  return <RadixSelect.Root
-    value={value}
-    onValueChange={next => onChange(next === EMPTY ? '' : next)}
-    disabled={disabled}
+  return <AriaSelect
+    className="drp-ui-select-root"
+    aria-label={label}
+    value={value === '' ? null : value}
+    onChange={(key: Key | null) => onChange(key == null || key === EMPTY ? '' : String(key))}
+    isDisabled={disabled}
   >
-    <RadixSelect.Trigger id={id} aria-label={label} data-value={value} className={`drp-ui-select drp-ui-select-${size} ${className}`}>
-      <RadixSelect.Value placeholder={placeholder ?? empty?.label ?? t('choose')} />
-      <RadixSelect.Icon className="drp-ui-select-icon"><Chevron /></RadixSelect.Icon>
-    </RadixSelect.Trigger>
-    <RadixSelect.Portal>
-      <RadixSelect.Content className="drp drp-ui-popup drp-ui-select-content" position="popper" sideOffset={4} collisionPadding={8}>
-        <RadixSelect.Viewport className="drp-ui-select-viewport">
-          {options.map(option => <RadixSelect.Item key={option.value || EMPTY} value={option.value || EMPTY} data-value={option.value} disabled={option.disabled} className="drp-ui-item">
-            <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
-            <RadixSelect.ItemIndicator className="drp-ui-item-indicator"><Check /></RadixSelect.ItemIndicator>
-          </RadixSelect.Item>)}
-        </RadixSelect.Viewport>
-      </RadixSelect.Content>
-    </RadixSelect.Portal>
-  </RadixSelect.Root>;
+    <Button id={id} data-value={value} className={`drp-ui-select drp-ui-select-${size} ${className}`}>
+      <SelectValue>
+        {({ defaultChildren, isPlaceholder }) => isPlaceholder
+          ? <span data-placeholder="">{placeholder ?? empty?.label ?? t('choose')}</span>
+          : defaultChildren}
+      </SelectValue>
+      <span className="drp-ui-select-icon" aria-hidden="true"><Chevron /></span>
+    </Button>
+    <AriaPopover className="drp drp-ui-popup drp-ui-select-content" offset={4} containerPadding={8} maxHeight={360}>
+      <ListBox className="drp-ui-select-viewport">
+        {options.map(option => <ListBoxItem
+          key={option.value || EMPTY}
+          id={option.value || EMPTY}
+          textValue={option.label}
+          isDisabled={option.disabled}
+          data-value={option.value}
+          className="drp-ui-item"
+        >
+          {({ isSelected }) => <>
+            <span className="drp-ui-item-label">{option.label}</span>
+            {isSelected && <span className="drp-ui-item-indicator"><Check /></span>}
+          </>}
+        </ListBoxItem>)}
+      </ListBox>
+    </AriaPopover>
+  </AriaSelect>;
 }
 
 /**
  * Drop-in for a native `<select>` with `<option>` children: same `value` and `onChange(event)`
- * shape, drawn as a Radix Select. Used where forms still list their options as JSX.
+ * shape, drawn as a styled Select. Used where forms still list their options as JSX.
  */
 export function OptionSelect({ value, onChange, children, id, className = '', disabled, 'aria-label': ariaLabel }: {
   value: string | number;
@@ -87,7 +107,7 @@ export function OptionSelect({ value, onChange, children, id, className = '', di
     value={String(value)}
     disabled={disabled}
     size={compact ? 'sm' : 'md'}
-    className={className.replace(/drp-input(-compact)?/g, '').trim()}
+    className={className.replace(/drp-input(-compact)?/g, '').trim()}
     options={options}
     onChange={next => onChange({ target: { value: next } })}
   />;
@@ -100,24 +120,29 @@ export interface MenuItem { id: string; label: string; shortcut?: string; danger
 /** A "More options" menu button. */
 export function Menu({ label, items, trigger = '⋯', align = 'end', menuLabel }: { label: string; items: MenuItem[]; trigger?: ReactNode; align?: 'start' | 'end'; /** Name of the open list; defaults to the trigger label. */ menuLabel?: string }) {
   const t = useT(commonMessages);
-  return <DropdownMenu.Root modal={false}>
-    <DropdownMenu.Trigger asChild>
-      <button type="button" className="drp-icon-button drp-icon-button-small" aria-label={label} title={t('moreOptions')} onClick={event => event.stopPropagation()}>{trigger}</button>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu" align={align} sideOffset={4} collisionPadding={8} aria-label={menuLabel ?? label.replace(/^More options for /, 'Options for ')} onClick={event => event.stopPropagation()}>
-        {items.map(item => <DropdownMenu.Item
-          key={item.id}
-          className={`drp-ui-item${item.danger ? ' drp-ui-item-danger' : ''}`}
-          disabled={item.disabled}
-          onSelect={() => item.onSelect()}
-        >
-          <span>{item.label}</span>
-          {item.shortcut && <kbd>{item.shortcut}</kbd>}
-        </DropdownMenu.Item>)}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>;
+  // The wrapper keeps a click on the trigger from also activating a clickable row around it.
+  return <span style={{ display: 'contents' }} onClick={event => event.stopPropagation()}>
+    <MenuTrigger>
+      <TooltipTrigger delay={300}>
+        <Button className="drp-icon-button drp-icon-button-small" aria-label={label}>{trigger}</Button>
+        <AriaTooltip className="drp drp-ui-tooltip" offset={6}>{t('moreOptions')}</AriaTooltip>
+      </TooltipTrigger>
+      <AriaPopover className="drp drp-ui-popup drp-ui-menu" placement={align === 'end' ? 'bottom end' : 'bottom start'} offset={4} containerPadding={8} maxHeight={360}>
+        <AriaMenu aria-label={menuLabel ?? label.replace(/^More options for /, 'Options for ')} onAction={(id: Key) => items.find(item => item.id === id)?.onSelect()}>
+          {items.map(item => <AriaMenuItem
+            key={item.id}
+            id={item.id}
+            textValue={item.label}
+            isDisabled={item.disabled}
+            className={`drp-ui-item${item.danger ? ' drp-ui-item-danger' : ''}`}
+          >
+            <span>{item.label}</span>
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+          </AriaMenuItem>)}
+        </AriaMenu>
+      </AriaPopover>
+    </MenuTrigger>
+  </span>;
 }
 
 // ─── Multi-select ───────────────────────────────────────────────────────────
@@ -143,35 +168,45 @@ export function MultiSelect({ label, value, onChange, options, placeholder, disa
   const t = useT(commonMessages);
   const chosen = options.filter(option => value.includes(option.value));
   const summary = chosen.map(option => option.label).join(', ');
-  const toggle = (option: string, on: boolean) => onChange(options.map(item => item.value).filter(item => item === option ? on : value.includes(item)));
-  return <DropdownMenu.Root modal={false}>
-    <DropdownMenu.Trigger asChild disabled={disabled}>
-      <button type="button" aria-label={label} title={summary || undefined} data-value={value.join(',')} className={`drp-ui-select drp-ui-select-${size} drp-ui-multiselect ${className}`} {...(chosen.length ? {} : { 'data-placeholder': '' })}>
-        <span>{summary || (placeholder ?? t('none'))}</span>
-        <span className="drp-ui-select-icon"><Chevron /></span>
-      </button>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content className="drp drp-ui-popup drp-ui-menu" align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
-        {options.map(option => <DropdownMenu.CheckboxItem
+  return <MenuTrigger>
+    <Button
+      aria-label={label}
+      data-value={value.join(',')}
+      isDisabled={disabled}
+      className={`drp-ui-select drp-ui-select-${size} drp-ui-multiselect ${className}`}
+      {...(chosen.length ? {} : { 'data-placeholder': '' })}
+    >
+      <span>{summary || (placeholder ?? t('none'))}</span>
+      <span className="drp-ui-select-icon" aria-hidden="true"><Chevron /></span>
+    </Button>
+    <AriaPopover className="drp drp-ui-popup drp-ui-menu" placement="bottom start" offset={4} containerPadding={8} maxHeight={360}>
+      <AriaMenu
+        aria-label={label}
+        selectionMode="multiple"
+        selectedKeys={new Set<Key>(value)}
+        onSelectionChange={keys => { if (keys !== 'all') onChange(options.map(option => option.value).filter(option => keys.has(option))); }}
+      >
+        {options.map(option => <AriaMenuItem
           key={option.value}
+          id={option.value}
+          textValue={option.label}
+          isDisabled={option.disabled}
           className="drp-ui-item drp-ui-check-item"
-          checked={value.includes(option.value)}
-          disabled={option.disabled}
-          onCheckedChange={on => toggle(option.value, on === true)}
-          onSelect={event => event.preventDefault()}
         >
-          <span className="drp-ui-checkbox" aria-hidden="true"><DropdownMenu.ItemIndicator><Check /></DropdownMenu.ItemIndicator></span>
-          <span>{option.label}</span>
-        </DropdownMenu.CheckboxItem>)}
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>;
+          {({ isSelected }) => <>
+            <span className="drp-ui-checkbox" aria-hidden="true">{isSelected && <Check />}</span>
+            <span>{option.label}</span>
+          </>}
+        </AriaMenuItem>)}
+      </AriaMenu>
+    </AriaPopover>
+  </MenuTrigger>;
 }
 
 // ─── Popover ────────────────────────────────────────────────────────────────
 
 export function Popover({ trigger, label, open, onOpenChange, children, className = '' }: {
+  /** A `<button>` element; its className, children and disabled state draw the trigger. */
   trigger: ReactNode;
   label: string;
   open?: boolean;
@@ -179,27 +214,23 @@ export function Popover({ trigger, label, open, onOpenChange, children, classNam
   children: ReactNode;
   className?: string;
 }) {
-  return <RadixPopover.Root open={open} onOpenChange={onOpenChange}>
-    <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
-    <RadixPopover.Portal>
-      <RadixPopover.Content className={`drp drp-ui-popup drp-ui-popover ${className}`} aria-label={label} align="start" sideOffset={6} collisionPadding={8}>
-        {children}
-      </RadixPopover.Content>
-    </RadixPopover.Portal>
-  </RadixPopover.Root>;
+  const props = isValidElement(trigger) ? (trigger as ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>).props : {};
+  return <DialogTrigger isOpen={open} onOpenChange={onOpenChange}>
+    <Button className={props.className} isDisabled={props.disabled} aria-label={props['aria-label']}>{props.children}</Button>
+    <AriaPopover className={`drp drp-ui-popup drp-ui-popover ${className}`} placement="bottom start" offset={6} containerPadding={8}>
+      <Dialog className="drp-ui-dialog" aria-label={label}>{children}</Dialog>
+    </AriaPopover>
+  </DialogTrigger>;
 }
 
 // ─── Switch ─────────────────────────────────────────────────────────────────
 
 /** An on/off setting with its label, e.g. "Show legend". */
 export function Toggle({ label, checked, onChange, disabled }: { label: ReactNode; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean }) {
-  const id = useId();
-  return <div className="drp-ui-toggle">
-    <RadixSwitch.Root id={id} className="drp-ui-switch" checked={checked} disabled={disabled} onCheckedChange={onChange}>
-      <RadixSwitch.Thumb className="drp-ui-switch-thumb" />
-    </RadixSwitch.Root>
-    <label htmlFor={id}>{label}</label>
-  </div>;
+  return <AriaSwitch className="drp-ui-toggle" isSelected={checked} onChange={onChange} isDisabled={disabled}>
+    <span className="drp-ui-switch" aria-hidden="true"><span className="drp-ui-switch-thumb" /></span>
+    <span className="drp-ui-toggle-text">{label}</span>
+  </AriaSwitch>;
 }
 
 // ─── Icon button with tooltip ───────────────────────────────────────────────
@@ -211,15 +242,18 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   size?: 'sm' | 'md';
 }
 
-export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({ label, tooltip, size = 'md', className = '', children, ...rest }, ref) {
-  return <RadixTooltip.Provider delayDuration={300}>
-    <RadixTooltip.Root>
-      <RadixTooltip.Trigger asChild>
-        <button ref={ref} type="button" aria-label={label} className={`drp-icon-button${size === 'sm' ? ' drp-icon-button-small' : ''} ${className}`} {...rest}>{children}</button>
-      </RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
-        <RadixTooltip.Content className="drp drp-ui-tooltip" sideOffset={6}>{tooltip ?? label}</RadixTooltip.Content>
-      </RadixTooltip.Portal>
-    </RadixTooltip.Root>
-  </RadixTooltip.Provider>;
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({ label, tooltip, size = 'md', className = '', children, onClick, disabled, id, style, 'aria-pressed': ariaPressed }, ref) {
+  return <TooltipTrigger delay={300}>
+    <Button
+      ref={ref}
+      id={id}
+      style={style}
+      aria-label={label}
+      aria-pressed={ariaPressed}
+      isDisabled={disabled}
+      onPress={onClick ? () => (onClick as unknown as () => void)() : undefined}
+      className={`drp-icon-button${size === 'sm' ? ' drp-icon-button-small' : ''} ${className}`}
+    >{children}</Button>
+    <AriaTooltip className="drp drp-ui-tooltip" offset={6}>{tooltip ?? label}</AriaTooltip>
+  </TooltipTrigger>;
 });

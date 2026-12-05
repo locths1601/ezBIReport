@@ -1,6 +1,8 @@
 # ADR-020 — Radix UI primitives and a DRP theme for SDK controls
 
 - Status: **Accepted by the owner on 2026-11-19** ("Radix UI + theme hiện đại tự làm").
+  **Primitive choice superseded by [ADR-038](ADR-038-react-aria-components.md) (2026-12-05)**: the wrappers in
+  `src/ui/` now sit on React Aria Components. The wrapper seam, the DRP theme and the token decisions here stand.
 - Date: 2026-11-19.
 - Context: Buttons, dropdowns and tabs in `@drp/react-sdk` used native browser controls with dated styling. A native `<select>` opens an operating-system list that cannot be styled, so dropdowns looked old on Windows. The SDK is embedded in customer applications, so a UI library must not bring global CSS that changes the host page.
 - Options considered:

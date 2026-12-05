@@ -64,7 +64,7 @@ npm run build
 
 - The build runs in dependency order: `@drp/contracts` → `@drp/client` → `@drp/react-sdk` → `@drp/studio` → `@drp/host-demo`.
 - Each step type-checks with `tsc`. The Vite apps then write `apps/*/dist`.
-- Vite prints `Module level directives cause errors when bundled, "use client" ... was ignored` for Radix packages, and a chunk-size notice. Both are expected.
+- Vite prints `Module level directives cause errors when bundled, "use client" ... was ignored` for React Aria packages, and a chunk-size notice. Both are expected.
 
 For a faster check without bundling:
 

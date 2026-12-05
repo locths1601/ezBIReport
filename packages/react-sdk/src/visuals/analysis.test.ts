@@ -8,6 +8,7 @@ import { AnalyticsPane, DrillControls, dateHierarchy, drillLevelLabel, drillSpec
 import { GRAIN_LABELS, TIME_GRAINS, filtersForValue, formatPeriod } from './periods';
 import { buildVisualModel } from './chart-model';
 import { LocaleProvider } from '../i18n/core';
+import { selectTrigger } from '../ui/test-utils';
 import { analysisMessages } from '../i18n/messages/analysis';
 
 const dataset: DatasetDefinition = {
@@ -103,7 +104,7 @@ describe('analysis copy (ADR-033 phase 2)', () => {
   it('names the Analytics tab in English as before', () => {
     renderPane();
     expect(screen.getByText('Group dates')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Group Order date by' })).toBeTruthy();
+    expect(selectTrigger('Group Order date by')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show only the top or bottom items' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Drill through smaller periods' })).toBeTruthy();
   });
@@ -111,7 +112,7 @@ describe('analysis copy (ADR-033 phase 2)', () => {
   it('translates the Analytics tab into Vietnamese', () => {
     renderPane('vi');
     expect(screen.getByText('Nhóm theo ngày')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Nhóm Order date theo' })).toBeTruthy();
+    expect(selectTrigger('Nhóm Order date theo')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Chỉ hiện các mục cao nhất hoặc thấp nhất' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Xem chi tiết theo kỳ nhỏ hơn' })).toBeTruthy();
     expect(screen.getByText('Top N')).toBeTruthy();

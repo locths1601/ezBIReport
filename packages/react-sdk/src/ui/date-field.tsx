@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Popover as RadixPopover } from 'radix-ui';
+import { Dialog, Popover as AriaPopover } from 'react-aria-components';
 import { useT, type DrpLocale } from '../i18n/core';
 import { commonMessages } from '../i18n/messages/common';
 
@@ -77,6 +77,7 @@ export function DateField({ value, onChange, id, disabled, min, max, size = 'md'
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(validIso(value) ? value : todayIso());
   const grid = useRef<HTMLDivElement | null>(null);
+  const calendarButton = useRef<HTMLButtonElement | null>(null);
   useEffect(() => { setText(formatDate(value)); setInvalid(false); }, [value]);
   useEffect(() => { if (open) setFocused(validIso(value) ? value : todayIso()); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) grid.current?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)?.focus(); }, [open, focused]);
@@ -118,15 +119,13 @@ export function DateField({ value, onChange, id, disabled, min, max, size = 'md'
       onChange={event => { setText(event.target.value); setInvalid(false); }}
       onBlur={event => commit(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter') { commit(event.currentTarget.value); } else if (event.key === 'ArrowDown' && event.altKey) { event.preventDefault(); setOpen(true); } }} />
-    <RadixPopover.Root open={open} onOpenChange={setOpen}>
-      <RadixPopover.Trigger asChild>
-        <button type="button" className="drp-date-field-button" disabled={disabled} aria-label={ariaLabel ? t('date.chooseFor', { label: ariaLabel }) : t('date.choose')} title={t('date.openCalendar')}>
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M2 7h12M5.5 2v3M10.5 2v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
-        </button>
-      </RadixPopover.Trigger>
-      <RadixPopover.Portal>
-        <RadixPopover.Content className="drp drp-ui-popup drp-date-popover" align="end" sideOffset={6} collisionPadding={8} aria-label={t('date.calendar')}
-          onOpenAutoFocus={event => event.preventDefault()}>
+    <button ref={calendarButton} type="button" className="drp-date-field-button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={ariaLabel ? t('date.chooseFor', { label: ariaLabel }) : t('date.choose')} title={t('date.openCalendar')}
+      onClick={() => setOpen(current => !current)}>
+      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M2 7h12M5.5 2v3M10.5 2v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
+    </button>
+    <AriaPopover triggerRef={calendarButton} isOpen={open} onOpenChange={setOpen} className="drp drp-ui-popup drp-date-popover" placement="bottom end" offset={6} containerPadding={8}>
+      <Dialog className="drp-date-dialog" aria-label={t('date.calendar')}>
           <div className="drp-date-popover-header">
             <button type="button" className="drp-date-nav" aria-label={t('date.previousYear')} onClick={() => setFocused(addMonths(focused, -12))}>«</button>
             <button type="button" className="drp-date-nav" aria-label={t('date.previousMonth')} onClick={() => setFocused(addMonths(focused, -1))}>‹</button>
@@ -149,8 +148,7 @@ export function DateField({ value, onChange, id, disabled, min, max, size = 'md'
             <button type="button" className="drp-button drp-button-small" disabled={outOfRange(today)} onClick={() => choose(today)}>{t('date.today')}</button>
             {value && <button type="button" className="drp-button drp-button-small drp-button-ghost" onClick={() => { onChange(''); setText(''); setOpen(false); }}>{t('date.clear')}</button>}
           </div>
-        </RadixPopover.Content>
-      </RadixPopover.Portal>
-    </RadixPopover.Root>
+      </Dialog>
+    </AriaPopover>
   </div>;
 }

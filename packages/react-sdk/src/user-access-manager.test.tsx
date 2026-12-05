@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportingError, type ReportingClient } from '@drp/client';
 import type { AdminAccessCatalog, AdminGroup, AdminUser } from '@drp/contracts';
-import { pickOption, selectedValue } from './ui/test-utils';
+import { pickOption, selectTrigger, selectedValue } from './ui/test-utils';
 import { UserAccessManager } from './user-access-manager';
 import { LocaleProvider, type MessageCatalog } from './i18n/core';
 import { commonMessages } from './i18n/messages/common';
@@ -181,7 +181,7 @@ describe('UserAccessManager', () => {
     render(<UserAccessManager client={mockClient()} currentUserId={adminId} />);
     fireEvent.click(await screen.findByRole('button', { name: /DRP Administrator/ }));
     expect((screen.getByRole('checkbox', { name: /Can sign in/ }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole('combobox', { name: 'Role' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((selectTrigger('Role') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('sets a preset role and sends the matching rights', async () => {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { DatasetDefinition, ReportPageV2 } from '@drp/contracts';
 import { LocaleProvider } from './i18n/core';
+import { selectTrigger } from './ui/test-utils';
 import {
   ColumnsPanel, FieldExplorer, FiltersPanel, PagePanel, PublishDialog,
   type FilterDraft, type ReportColumn,
@@ -26,12 +27,13 @@ const drafts: FilterDraft[] = [{ id: 'filter-a', field: 'region', op: 'eq', valu
 
 function noop() { /* not exercised here */ }
 
-/** The option names a Radix select offers, in order. */
+/** The option names a select offers, in order. */
 async function openOptions(label: string): Promise<(string | null)[]> {
-  const trigger = screen.getByRole('combobox', { name: label });
+  const trigger = selectTrigger(label);
   await act(async () => {
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.keyUp(trigger, { key: 'Enter' });
   });
   const listbox = await screen.findByRole('listbox');
   return within(listbox).getAllByRole('option').map(option => option.textContent);
@@ -47,14 +49,14 @@ describe('report designer in Vietnamese', () => {
   it('names the filter, sort and row controls by their accessible name', () => {
     renderFilters('vi');
     expect(screen.getByRole('group', { name: 'Bộ lọc 1' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Trường của bộ lọc 1' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Điều kiện của bộ lọc 1' })).toBeTruthy();
+    expect(selectTrigger('Trường của bộ lọc 1')).toBeTruthy();
+    expect(selectTrigger('Điều kiện của bộ lọc 1')).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Giá trị của bộ lọc 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Gỡ bộ lọc 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ Thêm bộ lọc' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Chiều sắp xếp cho Region' })).toBeTruthy();
+    expect(selectTrigger('Chiều sắp xếp cho Region')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Bỏ sắp xếp theo Region' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Giới hạn dòng' })).toBeTruthy();
+    expect(selectTrigger('Giới hạn dòng')).toBeTruthy();
     expect(screen.getByText('Chỉ những dòng khớp mọi bộ lọc mới xuất hiện trong báo cáo.')).toBeTruthy();
   });
 
@@ -62,8 +64,8 @@ describe('report designer in Vietnamese', () => {
     renderFilters('vi');
     expect(screen.getByText('Hãy nhập một giá trị. Bộ lọc này chưa được áp dụng.')).toBeTruthy();
     // The row limit select shows its chosen option, so the "(maximum)" wording is visible.
-    expect(within(screen.getByRole('combobox', { name: 'Giới hạn dòng' })).getByText('500 (tối đa)')).toBeTruthy();
-    // Opening a Radix select hides the rest of the page from the accessibility tree, so assert its options last.
+    expect(within(selectTrigger('Giới hạn dòng')).getByText('500 (tối đa)')).toBeTruthy();
+    // An open select hides the rest of the page from the accessibility tree, so assert its options last.
     expect(await openOptions('Điều kiện của bộ lọc 1')).toEqual(['là', 'không là', 'là một trong', 'để trống']);
   });
 
@@ -76,8 +78,8 @@ describe('report designer in Vietnamese', () => {
     expect(screen.getByRole('region', { name: 'Giá trị' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Gỡ Region' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sắp xếp Region: chưa sắp xếp' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Cách tổng hợp cho Revenue' })).toBeTruthy();
-    expect(screen.getByText('Tổng')).toBeTruthy();
+    // The shown value lives in the trigger; the hidden native select duplicates option texts in the DOM.
+    expect(within(selectTrigger('Cách tổng hợp cho Revenue')).getByText('Tổng')).toBeTruthy();
   });
 
   it('translates page setup, including the margin sides and paper options', () => {
@@ -86,7 +88,7 @@ describe('report designer in Vietnamese', () => {
     </LocaleProvider>);
     expect(screen.getByRole('group', { name: 'Hướng giấy' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dọc', pressed: true })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Khổ giấy' })).toBeTruthy();
+    expect(selectTrigger('Khổ giấy')).toBeTruthy();
     expect(screen.getByRole('spinbutton', { name: 'Chiều rộng giấy (mm)' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Đơn vị' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Lề có sẵn' })).toBeTruthy();
@@ -127,8 +129,8 @@ describe('report designer without a provider', () => {
     expect(screen.getByRole('group', { name: 'Filter 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '+ Add filter' })).toBeTruthy();
     expect(screen.getByText('Enter a value. This filter is not applied yet.')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Sort direction for Region' })).toBeTruthy();
-    expect(within(screen.getByRole('combobox', { name: 'Row limit' })).getByText('500 (maximum)')).toBeTruthy();
+    expect(selectTrigger('Sort direction for Region')).toBeTruthy();
+    expect(within(selectTrigger('Row limit')).getByText('500 (maximum)')).toBeTruthy();
   });
 
   it('lets a host override one designer key without touching the rest', () => {
