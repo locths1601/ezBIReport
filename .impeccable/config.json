@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-05T05:10:16.647Z",
+        "reason": "Incumbent system font: ADR-020 theme declares Inter in styles.css; refinement direction (owner chose modernize-in-place) keeps it, this change only self-hosts the declared face with the Vietnamese subset"
+      }
+    ]
+  }
+}

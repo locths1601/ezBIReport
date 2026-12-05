@@ -46,17 +46,17 @@ Priority: **P0** blocks trust or security, **P1** hurts a main journey, **P2** p
 | U3 | P1 | Two datasets named "BIReport_EmployeeMasterDataset" (IDs `a1`, `a2`) look identical in the Studio picker. | Unique names per workspace; show ID + description in the picker. |
 | U4 | P1 | Studio picks the first date + first number on its own (AsOfDate + Sum of BirthDay = 5,736), and the dashboard then suggests a KPI "BirthDay 5,736". The report title keeps the old dataset name after switching. `BirthDay` is typed Number, so Sum is offered. | Start empty or suggest meaningful measures (a count of the key); no Sum on day/ID fields; rename an untouched title with the dataset. |
 | U5 | P1 | With parameters that return 0 rows, the copy reads "Ask a data engineer whether data has been loaded". | Parameter-aware empty state: show the values used and suggest changing them. |
-| U6 | P1 | The whole Studio page scrolls: the Report/Dashboard switch, Save draft and Publish scroll out of view. | Fixed app shell; only the panes scroll. |
+| U6 | P1 | The whole Studio page scrolls: the Report/Dashboard switch, Save draft and Publish scroll out of view. | Fixed app shell; only the panes scroll. **Fixed 2026-12-05 (dev build):** fixed Studio shell at 1025 px and wider, see DEVELOPMENT_PROGRESS §39. |
 | U7 | P1 | The mouse wheel over a bar chart scrolls the chart's zoom, so the page cannot scroll past it. | Wheel zoom only with Ctrl/Shift; keep the slider. |
 | U8 | P2 | Truncated axis labels ("Hợp đồng xác định thời…"), unexplained "—" categories (age group, contract, gender legend "3.4% —"). | Wider label area or wrap, full label in tooltip, "(Không có dữ liệu)" for null. |
-| U9 | P2 | KPI cards: "For the selected dataset" under every number; 33.97 and 1.91 without units. | Hide the default subtitle; one decimal and a unit (tuổi, năm). |
-| U10 | P2 | The slicer title disappears after a selection and stays gone after "Clear selection". | Keep the title row; put Clear beside it. |
+| U9 | P2 | KPI cards: "For the selected dataset" under every number; 33.97 and 1.91 without units. | Hide the default subtitle; one decimal and a unit (tuổi, năm). **Partly fixed 2026-12-05:** the default caption is gone; units and decimals still open. |
+| U10 | P2 | The slicer title disappears after a selection and stays gone after "Clear selection". | Keep the title row; put Clear beside it. **Not reproduced on the current build (2026-12-05).** |
 | U11 | P2 | Datasets list overflows at 1440 px (Delete clipped, nested scrollbars). On 390 px the library's Open/Edit/Delete sit off screen and the name is not clickable; the header title shows "Rep…". | Responsive table → card list on narrow widths; make the name open the item; overflow menu for actions. |
 | U12 | P2 | Breadcrumb stops at the section (viewer still says "Report library", source detail says "Data sources"). | Add the current item to the breadcrumb. |
 | U13 | P2 | Dataset header "Published v1 · Revision 3" reads as a contradiction. | Explain: "Version 1 published · 3 saved edits". |
 | U14 | P2 | Data source "Last test 29/11" is stale; "Excel import: Not configured" does not say it also blocks the design cache. | Periodic test or "test before use" hint; explain what the writer enables. |
 | U15 | P2 | The language selector looks native and differs from other controls. | Use the shared `Select`. |
-| U16 | P1 | Switching the UI language reloads the app and silently discards an unsaved Studio draft (no confirm; found 2026-12-05 on the dev build). | Route the language switch through the same unsaved-draft guard as New/Open/Hub. |
+| U16 | P1 | Switching the UI language reloads the app and silently discards an unsaved Studio draft (no confirm; found 2026-12-05 on the dev build). | Route the language switch through the same unsaved-draft guard as New/Open/Hub. **Fixed 2026-12-05:** the switch re-renders in place, see §39. |
 
 ### What works well
 

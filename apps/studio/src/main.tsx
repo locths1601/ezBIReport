@@ -1,4 +1,4 @@
-import { StrictMode, createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { StrictMode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DrpAuthClient, DrpPlatformSession, DrpSession, ReportingClient, ReportingError } from '@drp/client';
 import type { AuthSession, AuthWorkspace } from '@drp/contracts';
@@ -7,6 +7,7 @@ import { toursFor } from './tours';
 import { loadLocale, saveLocale } from './locale';
 import { shellMessages } from './messages';
 import { PasswordInput } from './password-input';
+import './fonts.css';
 import '@drp/react-sdk/styles.css';
 import './shell.css';
 
@@ -84,7 +85,7 @@ function SignIn({ auth, notice, onSession, onUseToken }: { auth: DrpAuthClient; 
     catch (reason) { setError(message(reason)); setPassword(''); }
     finally { setBusy(false); }
   }
-  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><span className="drp-eyebrow">{t('eyebrow')}</span><h1>{t('signIn.title')}</h1><p className="drp-sign-in-lead">{t('signIn.intro')}</p>
+  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><h1>{t('signIn.title')}</h1><p className="drp-sign-in-lead">{t('signIn.intro')}</p>
     {notice && <div className="drp-notice" role="status">{notice}</div>}
     <form onSubmit={event => void submit(event)}>
       <label className="drp-label" htmlFor="drp-login-name">{t('signIn.loginName')}</label>
@@ -112,7 +113,7 @@ function ChangePassword({ auth, session, onChanged, onSignOut }: { auth: DrpAuth
     catch (reason) { setError(message(reason)); }
     finally { setBusy(false); }
   }
-  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><span className="drp-eyebrow">{t('change.eyebrow', { name: session.user.displayName.toUpperCase() })}</span><h1>{t('change.title')}</h1><p className="drp-sign-in-lead">{t('change.intro')}</p>
+  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><h1>{t('change.title')}</h1><p className="drp-sign-in-lead">{t('change.hello', { name: session.user.displayName })} {t('change.intro')}</p>
     <form onSubmit={event => void submit(event)}>
       <input type="text" hidden readOnly autoComplete="username" value={session.user.loginName} />
       <label className="drp-label" htmlFor="drp-current-password">{t('change.current')}</label>
@@ -130,7 +131,7 @@ function ChangePassword({ auth, session, onChanged, onSignOut }: { auth: DrpAuth
 
 function WorkspacePicker({ session, error, onPick, onPlatform, onSignOut }: { session: AuthSession; error: string; onPick: (workspace: AuthWorkspace) => void; onPlatform: () => void; onSignOut: () => void }) {
   const t = useT(shellMessages);
-  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><span className="drp-eyebrow">{t('pick.eyebrow', { name: session.user.displayName.toUpperCase() })}</span><h1>{t('pick.title')}</h1>
+  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><h1>{t('pick.title')}</h1><p className="drp-sign-in-hello">{t('pick.signedInAs', { name: session.user.displayName })}</p>
     {session.workspaces.length ? <><p className="drp-sign-in-lead">{t('pick.intro')}</p>
       <div className="drp-workspace-list">{session.workspaces.map(workspace => <button key={`${workspace.tenantId}/${workspace.appId}`} className="drp-workspace-item" onClick={() => onPick(workspace)}>
         <span className="drp-workspace-item-body"><strong>{workspace.tenantName}</strong><span>{workspace.appName}{workspace.isAdmin ? t('pick.admin') : ''}</span></span><span className="drp-workspace-item-arrow" aria-hidden="true">→</span></button>)}</div></>
@@ -144,7 +145,7 @@ function WorkspacePicker({ session, error, onPick, onPlatform, onSignOut }: { se
 function TokenEntry({ onToken, onBack }: { onToken: (token: string) => void; onBack: () => void }) {
   const [entry, setEntry] = useState('');
   const t = useT(shellMessages);
-  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><span className="drp-eyebrow">{t('eyebrow')}</span><h1>{t('token.title')}</h1><p className="drp-sign-in-lead">{t('token.intro')}</p>
+  return <div className="drp-auth-shell"><main className="drp drp-sign-in"><AuthHeader /><h1>{t('token.title')}</h1><p className="drp-sign-in-lead">{t('token.intro')}</p>
     <form onSubmit={event => { event.preventDefault(); if (entry.trim()) { onToken(entry.trim()); setEntry(''); } }}><label className="drp-label" htmlFor="drp-session-token">{t('token.label')}</label><input id="drp-session-token" type="password" className="drp-input" value={entry} autoComplete="off" spellCheck={false} required onChange={event => setEntry(event.target.value)} /><p className="drp-manager-help">{t('token.hint')}</p>
       <div className="drp-sign-in-actions"><button className="drp-button drp-button-primary" type="submit" disabled={!entry.trim()}>{t('token.submit')}</button><button type="button" className="drp-button" onClick={onBack}>{t('token.back')}</button></div></form></main></div>;
 }
@@ -163,7 +164,12 @@ type Auth =
 function App() {
   const t = useT(shellMessages);
   const { locale } = useContext(LocaleChoice);
-  const message = useCallback((error: unknown) => error instanceof Error ? describeError(error, locale).message : t('somethingWrong'), [locale, t]);
+  // UX-009 U16: the session bootstrap effect depends on these callbacks, so they must not change with the
+  // language. Reading the current language from a ref keeps them stable; a language switch then re-renders
+  // the app in place instead of re-opening the workspace (which reset the page and dropped Studio's draft).
+  const language = useRef({ locale, t });
+  useEffect(() => { language.current = { locale, t }; }, [locale, t]);
+  const message = useCallback((error: unknown) => error instanceof Error ? describeError(error, language.current.locale).message : language.current.t('somethingWrong'), []);
   const auth = useMemo(() => new DrpAuthClient({ baseUrl: apiBase }), []);
   const [state, setState] = useState<Auth>({ kind: 'checking' });
   const [page, setPage] = useState<Page>('library');
@@ -222,12 +228,12 @@ function App() {
   const client = useMemo(() => {
     const getAccessToken = state.kind === 'token' ? () => state.token
       : state.kind === 'ready' || state.kind === 'platform' ? () => (state.kind === 'ready' ? state.drp : state.platform).getAccessToken().catch((reason: unknown) => {
-        if (reason instanceof ReportingError && reason.status === 401) signedOut(t('sessionEnded'));
+        if (reason instanceof ReportingError && reason.status === 401) signedOut(language.current.t('sessionEnded'));
         throw reason;
       })
       : () => Promise.reject(new ReportingError(401, 'session_expired', 'Sign in again.'));
     return new ReportingClient({ baseUrl: apiBase, getAccessToken });
-  }, [state, signedOut, t]);
+  }, [state, signedOut]);
 
   const userKey = state.kind === 'ready' ? state.session.user.id : state.kind === 'token' ? 'token' : null;
   useEffect(() => {

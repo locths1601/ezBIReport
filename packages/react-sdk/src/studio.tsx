@@ -259,6 +259,7 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const fullScreenButtonRef = useRef<HTMLButtonElement>(null);
+  const [reportPanes, setReportPanes] = useState<{ left: boolean; right: boolean }>({ left: true, right: true });
   const [collapsedPanes, setCollapsedPanes] = useState<Record<'filters' | 'visualizations' | 'data', boolean>>(() => ({
     // Like Power BI on a laptop: the Filters pane starts collapsed so the canvas keeps its room.
     filters: true,
@@ -1521,18 +1522,19 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
     if (!fullScreen) return;
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target instanceof Element ? event.target : null;
-      if (event.key !== 'Escape' || event.defaultPrevented || focusWidgetId || target?.closest('[aria-roledescription="chart"], [role="menu"], [role="dialog"]')) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || focusWidgetId || publishOpen || pageSetupOpen || target?.closest('[aria-roledescription="chart"], [role="menu"], [role="dialog"]')) return;
       setFullScreen(false);
       fullScreenButtonRef.current?.focus();
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullScreen, focusWidgetId]);
+  }, [fullScreen, focusWidgetId, publishOpen, pageSetupOpen]);
 
   const followRequest = (next: StudioRequest) => {
     setPendingRequest(null);
     setViewId(null);
     if (next.action === 'hub') {
+      setFullScreen(false);
       setStudioView('hub');
       setLibraryKey(key => key + 1);
     } else if (next.action === 'new') {
@@ -1793,6 +1795,17 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
     {pageSetupOpen && <PageSetupDialog page={page} returnFocus={pageSetupButtonRef} onClose={() => setPageSetupOpen(false)} onApply={next => edit(() => setPage(next))} />}
     <div className="drp-canvas-toolbar-card">
       <div className="drp-canvas-status-info">
+        <button
+          type="button"
+          className={`drp-icon-button drp-pane-toggle-btn${reportPanes.left ? ' active' : ''}`}
+          aria-pressed={reportPanes.left}
+          aria-label={reportPanes.left ? t('reportPane.hideData') : t('reportPane.showData')}
+          title={reportPanes.left ? t('reportPane.hideData') : t('reportPane.showData')}
+          onClick={() => setReportPanes(current => ({ ...current, left: !current.left }))}
+        >
+          <span aria-hidden="true">{reportPanes.left ? '◧' : '◫'}</span>
+          <span>{t('reportPane.dataShort')}</span>
+        </button>
         <PageSetupButton page={page} disabled={!!busy} onClick={() => setPageSetupOpen(true)} buttonRef={pageSetupButtonRef} />
         <div className="drp-segmented drp-segmented-compact" role="group" aria-label={t('orientation')}>
           {(['portrait', 'landscape'] as const).map(orientation => <button key={orientation} type="button" aria-pressed={page.orientation === orientation} className={page.orientation === orientation ? 'active' : ''} disabled={!!busy} onClick={() => updatePage({ orientation })}>
@@ -1813,6 +1826,17 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
         <span className={`drp-preview-status drp-preview-${previewTone}`} role="status" aria-live="polite">{previewStatus}</span>
         <button type="button" className="drp-button drp-button-small drp-button-primary" disabled={!!busy || !canPreview} onClick={() => void run('preview')}>
           {previewing ? t('refreshing') : t('refreshPreview')}
+        </button>
+        <button
+          type="button"
+          className={`drp-icon-button drp-pane-toggle-btn${reportPanes.right ? ' active' : ''}`}
+          aria-pressed={reportPanes.right}
+          aria-label={reportPanes.right ? t('reportPane.hideProperties') : t('reportPane.showProperties')}
+          title={reportPanes.right ? t('reportPane.hideProperties') : t('reportPane.showProperties')}
+          onClick={() => setReportPanes(current => ({ ...current, right: !current.right }))}
+        >
+          <span aria-hidden="true">{reportPanes.right ? '◨' : '◫'}</span>
+          <span>{t('reportPane.propertiesShort')}</span>
         </button>
       </div>
     </div>
@@ -2201,16 +2225,6 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
       </button>
       <p className="drp-bi-message" role="status" title={visualMessage || undefined}>{visualMessage}</p>
       <span className="drp-muted drp-bi-count">{t('visualCount', { count: activeDashboardWidgets.length, max: MAX_WIDGETS, page: activePage.name })}</span>
-      <button
-        ref={fullScreenButtonRef}
-        type="button"
-        className="drp-button drp-button-small"
-        aria-pressed={fullScreen}
-        title={fullScreen ? t('exitFullScreenTip') : t('fullScreenTip')}
-        onClick={() => setFullScreen(value => !value)}
-      >
-        {fullScreen ? t('exitFullScreen') : t('fullScreen')}
-      </button>
     </div>
 
     <div className="drp-bi-body">
@@ -2411,7 +2425,7 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
     </div>
   </div>;
 
-  return <section ref={rootRef} className={`drp drp-studio drp-studio-${kind}${fullScreen && kind === 'dashboard' ? ' drp-studio-fullscreen' : ''}`}>
+  return <section ref={rootRef} className={`drp drp-studio drp-studio-${kind}${fullScreen ? ' drp-studio-fullscreen' : ''}`}>
     {pendingRequest && <div className="drp-notice drp-notice-warning drp-studio-pending" role="alert">
       <p>{t.rich(pendingRequest.action === 'new' ? 'pending.new' : pendingRequest.action === 'hub' ? 'pending.hub' : 'pending.open', { strong: chunk => <strong>{chunk}</strong> }, { name: name.trim() || t('pending.thisDraft') })}</p>
       <div className="drp-studio-pending-actions">
@@ -2512,6 +2526,17 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
           )}
         </div>
 
+        <button
+          ref={fullScreenButtonRef}
+          type="button"
+          className={`drp-button drp-button-small drp-fullscreen-btn${fullScreen ? ' active' : ''}`}
+          aria-pressed={fullScreen}
+          title={fullScreen ? t('exitFullScreenTip') : t('fullScreenTip')}
+          onClick={() => setFullScreen(value => !value)}
+        >
+          {fullScreen ? t('exitFullScreen') : t('fullScreen')}
+        </button>
+
         {(saved || startMode === 'hub') && (
           <button
             type="button"
@@ -2547,7 +2572,7 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
     </header>
 
     {/* Product Onboarding Quick-Start Guide (PRD Section 3.6) */}
-    {kind === 'report' && <DesignProgress steps={designSteps} completeMessage={t('upToDate')} />}
+    {kind === 'report' && !fullScreen && <DesignProgress steps={designSteps} completeMessage={t('upToDate')} />}
 
     {kind === 'dashboard' && ((showOnboarding && !saved) || manualGuide) && !fullScreen && (
       <div className="drp-onboarding-banner drp-onboarding-compact" role="region" aria-label={t('onboarding.region')}>
@@ -2580,9 +2605,9 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
       </div>
     )}
 
-    {kind === 'dashboard' ? dashboardEditor : <div className="drp-workspace-grid drp-workspace-3col">
+    {kind === 'dashboard' ? dashboardEditor : <div className={`drp-workspace-grid drp-workspace-3col${!reportPanes.left ? ' drp-report-left-collapsed' : ''}${!reportPanes.right ? ' drp-report-right-collapsed' : ''}`}>
       {/* ─── COLUMN 1: LEFT SIDEBAR (Field Explorer & Report Tools) ─── */}
-      <aside className="drp-builder-panel drp-col-left" aria-label={t('panel.explorer')}>
+      {reportPanes.left && <aside className="drp-builder-panel drp-col-left" aria-label={t('panel.explorer')}>
         <div className="drp-panel-section">
           <div className="drp-panel-label">
             <span className="drp-step">01</span>
@@ -2598,22 +2623,22 @@ export function ReportStudio({ client: propClient, onSaved, showEmbed = false, s
           </div>
           <ReportToolsPalette tools={reportTools} />
         </div>
-      </aside>
+      </aside>}
 
       {reportCanvas}
 
       {/* ─── COLUMN 3: RIGHT SIDEBAR (Property Inspector) ─── */}
-      <aside className="drp-builder-panel drp-col-right" aria-label={t('panel.inspector')}>
+      {reportPanes.right && <aside className="drp-builder-panel drp-col-right" aria-label={t('panel.inspector')}>
         <div className="drp-panel-label">
           <span className="drp-step">03</span>
           <h2>{t('panel.properties')}</h2>
         </div>
         {reportInspector}
-      </aside>
+      </aside>}
     </div>}
 
     {/* Saved Library Section */}
-    {showLibrary && !(fullScreen && kind === 'dashboard') && <section className="drp-library-section">
+    {showLibrary && !fullScreen && <section className="drp-library-section">
       <div className="drp-section-heading drp-section-heading-small">
         <div>
           <span className="drp-eyebrow">{t('library.eyebrow')}</span>

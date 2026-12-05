@@ -736,6 +736,22 @@ Owner: "tiếp tục nâng cấp UI/UX màn hình này" (Dataset management).
 - **Found while testing:** switching the UI language discards an unsaved draft without a confirm → UX-009 U16 (not fixed here).
 - **Evidence:** Vitest 384/384, tsc clean, check-i18n strict clean; before/after measured in the browser pane on the dev build.
 
+### 39. UI/UX refresh for laptop screens (Impeccable pass, owner request, 2026-12-05)
+
+- **Brief:** "modern, easy for a first-time user, responsive on laptop sizes (phones out of scope)". The owner chose to modernize the existing teal-on-white system (ADR-020 tokens stay) across the whole app.
+- **What changed (frontend only, no contract or migration impact):**
+  - **Typeface actually loads.** The SDK has always asked for Inter, but Studio never shipped it, so Windows rendered Segoe UI. `apps/studio/src/fonts.css` self-hosts Inter v20 (variable, 100–900) from `apps/studio/public/fonts`, with the **Vietnamese** subset (without it every accented letter falls back to the system font). Loaded by the Studio and embed entries.
+  - **Theme refresh** (`styles.css`, "Theme refresh" block, overrides only): semantic tokens (success / warning / info / danger), a cool second neutral for side panels and toolbars, themed browser surfaces (selection, caret, thin scrollbars), tabular numerals for tables and KPIs, fixed heading scale, one focus ring recipe, invalid / disabled / pressed input and button states, card hover lift (off under `prefers-reduced-motion`), and the remaining greenish legacy hex values mapped to the slate ramp. The active nav item is a tint plus weight (no side bar).
+  - **Sign-in, change-password and workspace picker:** the uppercase "REPORTING STUDIO" / "WELCOME, NAME" kicker above each heading is gone; the greeting is a plain sentence under the heading (`change.hello`, `pick.signedInAs`).
+  - **Fixed Studio shell on laptops (UX-009 U6, ≥1025 px):** Report and Dashboard designers fill the window below the app topbar and only their panes scroll, whatever rows sit above (steps, quick-start banner). Measured: document height = window height at 1280×800, 1366×768 and 1440×900 in both modes (Dashboard was 896 px in an 800 px window).
+  - **Containment fix:** scroll panes are now the containing block for their visually hidden helpers (`.drp-sr-only` labels, React Aria `HiddenSelect`, dashboard live regions). Those absolute elements escaped the pane clip and stretched the page to 3,879 px in an 800 px window (regression from §38's compact type chips and the ADR-038 selects).
+  - **Collapsed sidebar rail:** group labels (DỰNG / DỮ LIỆU / QUẢN TRỊ) printed over the icons because a later compact pass re-set their font size; they are a hairline divider again.
+  - **KPI cards (UX-009 U9):** no "For the selected dataset" caption under every number; only an active filter shows a caption (`kpi.allData` removed).
+  - **Language switch keeps the draft (UX-009 U16):** the session bootstrap effect depended on callbacks that changed with the language, so switching re-opened the workspace, reset the page to the library and remounted Studio. The shell now reads the language from a ref; switching re-renders in place. Verified: a 4-column unsaved draft survived EN → VI with no extra `/v1/auth/session` call.
+- **Not reproduced:** UX-009 U10 (slicer title disappears after a selection). On the current build the title stays before a selection, after one and after "Clear selection" (Studio dashboard preview); the Viewer derives the title from the field, not the selection. Likely fixed since the deployed build.
+- **Concurrent work in the same files:** another agent edited `studio.tsx`, `report-designer.tsx`, `studio.test.tsx`, `shell.css` and `styles.css` (sections 10–12: full-screen focus mode, collapsible report panes, compact typography) on 2026-12-05 12:22–12:47. This pass did not change that work; it only adds rules after it.
+- **Evidence:** `npm run typecheck` clean; `node scripts/check-i18n.cjs --strict` clean; Vitest 386/386 with `--testTimeout=30000`. With the default 5 s timeout, 2–3 long `studio.test.tsx` journeys time out while the dev servers run; the same tests time out on the committed tree without these changes. Browser checks on the dev build (`api-sql` + `studio`, owner signed in) at 1280×800, 1366×768 and 1440×900.
+
 ---
 
 ## 4. Commands Executed & Test Results

@@ -15,28 +15,28 @@ body { background: #fff; }
 .drp-sign-in {
   position: relative;
   width: 100%;
-  max-width: 460px;
+  max-width: 440px;
   margin: 0 auto;
-  padding: 28px 32px 26px;
+  padding: 20px 24px 18px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.04);
 }
 .drp-auth-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 22px;
-  padding-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
   border-bottom: 1px solid #f1f5f9;
 }
 .drp-auth-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 16px;
+  gap: 7px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.4px;
   color: #0f172a;
@@ -44,65 +44,66 @@ body { background: #fff; }
 .drp-auth-brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: linear-gradient(135deg, #0d9488, #0f766e);
   color: #ffffff;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1;
 }
-.drp-sign-in h1 { font-size: 24px; letter-spacing: -0.6px; }
-.drp-sign-in .drp-sign-in-lead { margin: 8px 0 0; color: #475569; font-size: 13.5px; line-height: 1.55; }
-.drp-sign-in form { margin: 22px 0 18px; }
+.drp-sign-in h1 { font-size: 21px; letter-spacing: -0.5px; }
+.drp-sign-in .drp-sign-in-lead { margin: 5px 0 0; color: #475569; font-size: 12.5px; line-height: 1.45; }
+.drp-sign-in .drp-sign-in-hello { margin: 4px 0 0; color: #52637a; font-size: 12px; }
+.drp-sign-in form { margin: 16px 0 14px; }
 
 /* ADR-026 sign-in. */
-.drp-sign-in form .drp-label { font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 6px; }
-.drp-sign-in form .drp-input { margin-bottom: 14px; min-height: 38px; padding: 8px 12px; font-size: 13.5px !important; }
-.drp-sign-in .drp-password-field { position: relative; margin-bottom: 14px; }
-.drp-sign-in form .drp-password-field .drp-input { margin-bottom: 0; padding-right: 42px; width: 100%; box-sizing: border-box; }
+.drp-sign-in form .drp-label { font-size: 11.5px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+.drp-sign-in form .drp-input { margin-bottom: 10px; min-height: 34px; padding: 6px 10px; font-size: 12.5px !important; }
+.drp-sign-in .drp-password-field { position: relative; margin-bottom: 10px; }
+.drp-sign-in form .drp-password-field .drp-input { margin-bottom: 0; padding-right: 38px; width: 100%; box-sizing: border-box; }
 .drp-sign-in .drp-password-field .drp-input::-ms-reveal { display: none; }
-.drp-sign-in .drp-password-toggle { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #52637a; cursor: pointer; }
+.drp-sign-in .drp-password-toggle { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #52637a; cursor: pointer; }
 .drp-sign-in .drp-password-toggle:hover { color: #0f172a; background: #f1f5f9; }
 .drp-sign-in .drp-password-toggle:focus-visible { outline: 2px solid var(--drp-teal, #0f766e); outline-offset: 1px; }
-.drp .drp-sign-in-submit { width: 100%; height: 38px; margin-top: 4px; font-size: 13.5px !important; font-weight: 600 !important; }
-.drp-sign-in-footer { margin: 0; padding-top: 14px; border-top: 1px solid #f1f5f9; font-size: 12.5px; color: #52637a; line-height: 1.5; }
-.drp-sign-in-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.drp .drp-sign-in-submit { width: 100%; height: 34px; margin-top: 4px; font-size: 12.5px !important; font-weight: 600 !important; }
+.drp-sign-in-footer { margin: 0; padding-top: 10px; border-top: 1px solid #f1f5f9; font-size: 11.5px; color: #52637a; line-height: 1.45; }
+.drp-sign-in-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .drp-link-button { background: none; border: 0; padding: 0; color: #0d9488; text-decoration: underline; cursor: pointer; font: inherit; }
-.drp-field-error { color: #b42318; margin: -8px 0 12px !important; font-size: 12.5px; }
-.drp-workspace-list { display: grid; gap: 8px; margin: 18px 0; }
+.drp-field-error { color: #b42318; margin: -6px 0 10px !important; font-size: 11.5px; }
+.drp-workspace-list { display: grid; gap: 6px; margin: 14px 0; }
 .drp-workspace-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   text-align: left;
-  padding: 13px 16px;
+  padding: 10px 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: #ffffff;
   cursor: pointer;
   font: inherit;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
-.drp-workspace-item-body { display: grid; gap: 2px; min-width: 0; }
-.drp-workspace-item-arrow { color: #94a3b8; font-size: 15px; transition: transform 0.15s, color 0.15s; }
+.drp-workspace-item-body { display: grid; gap: 1px; min-width: 0; }
+.drp-workspace-item-arrow { color: #94a3b8; font-size: 14px; transition: transform 0.15s, color 0.15s; }
 .drp-workspace-item:hover, .drp-workspace-item:focus-visible {
   border-color: #0d9488;
   background: #f0fdfa;
   box-shadow: 0 2px 8px rgba(13, 148, 136, 0.08);
 }
 .drp-workspace-item:hover .drp-workspace-item-arrow { color: #0d9488; transform: translateX(2px); }
-.drp-workspace-item span { color: #52637a; font-size: 12.5px; }
+.drp-workspace-item span { color: #52637a; font-size: 11.5px; }
 .drp-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.drp-workspace-switch select { min-width: 196px; height: 30px; padding: 3px 28px 3px 10px; font-size: 12.5px !important; }
+.drp-workspace-switch select { min-width: 180px; height: 25px; padding: 2px 24px 2px 8px; font-size: 11.5px !important; }
 .drp-studio-host[hidden] { display: none; }
 
 /* Platform shell brand pill */
 .drp-platform-root .drp-platform-shell { margin-left: 0 !important; }
-.drp-topbar-brand { display: inline-flex; align-items: center; gap: 6px; color: #0f172a; font-size: 13.5px; }
-.drp-topbar-brand-mark { color: #0d9488; font-size: 16px; line-height: 1; }
+.drp-topbar-brand { display: inline-flex; align-items: center; gap: 6px; color: #0f172a; font-size: 12.5px; }
+.drp-topbar-brand-mark { color: #0d9488; font-size: 15px; line-height: 1; }
 
 @media (max-width: 480px) {
   .drp-auth-shell { padding: 14px 12px; }

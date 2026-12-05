@@ -151,7 +151,8 @@ export function buildVisualModel(input: VisualModelInput): VisualModel {
   const size = byId(encoding.size);
   // People read the field's label ("Department"), never its id ("department").
   const filterLabel = activeFilter ? columnLabels?.[activeFilter.field] ?? result.columns.find(column => column.id === activeFilter.field)?.label ?? activeFilter.field : '';
-  const caption = activeFilter ? translate(derivedMessages, locale, 'kpi.filtered', { field: filterLabel, value: String(activeFilter.value) }) : translate(derivedMessages, locale, 'kpi.allData');
+  // UX-009 U9: no caption without a filter — the default "for the selected dataset" line was noise on every card.
+  const caption = activeFilter ? translate(derivedMessages, locale, 'kpi.filtered', { field: filterLabel, value: String(activeFilter.value) }) : '';
 
   if (type === 'slicer') {
     if (!category) return { kind: 'table' };

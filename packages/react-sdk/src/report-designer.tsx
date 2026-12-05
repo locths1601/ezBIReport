@@ -495,37 +495,60 @@ export interface TableBuilderShelfProps {
   onClearAll?: () => void;
 }
 
+const MAX_COMPACT_CHIPS = 4;
+
 export function TableBuilderShelf({ columns, disabled, onDropField, onMove, onRemove, onClearAll }: TableBuilderShelfProps) {
   const t = useT(reportDesignerMessages);
   const draggingField = useDraggedField();
   const [dragColumn, setDragColumn] = useState<string | null>(null);
   const [overZone, setOverZone] = useState<'dimension' | 'measure' | null>(null);
   const [overChipId, setOverChipId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expandedZones, setExpandedZones] = useState<Record<'dimension' | 'measure', boolean>>({ dimension: false, measure: false });
   const zones: { role: 'dimension' | 'measure'; label: string; placeholder: string }[] = [
     { role: 'dimension', label: t('shelf.rowsLabel'), placeholder: t('shelf.dropRow') },
     { role: 'measure', label: t('shelf.valuesLabel'), placeholder: t('shelf.dropValue') },
   ];
+  const rowCount = columns.filter(column => column.role === 'dimension').length;
+  const valueCount = columns.length - rowCount;
+  const isCollapsed = collapsed && !draggingField;
 
   function acceptsDrag(event: DragEvent): boolean {
     if (disabled) return false;
     return isFieldDrag(event) || !!dragColumn || Array.from(event.dataTransfer?.types ?? []).includes(COLUMN_DRAG_TYPE);
   }
 
-  return <div className={`drp-table-shelf${draggingField ? ' drp-shelf-dragging' : ''}`} role="region" aria-label={t('shelf.label')}>
+  return <div className={`drp-table-shelf${draggingField ? ' drp-shelf-dragging' : ''}${isCollapsed ? ' drp-table-shelf-collapsed' : ''}`} role="region" aria-label={t('shelf.label')}>
     <div className="drp-table-shelf-head">
-      <span className="drp-table-shelf-tip">{t('shelf.dragTip')}</span>
-      {columns.length > 0 && onClearAll && (
-        <button type="button" className="drp-button-ghost drp-table-shelf-clear" disabled={disabled} onClick={onClearAll}>{t('shelf.clearAll')}</button>
-      )}
+      <span className="drp-table-shelf-tip">
+        {columns.length > 0 ? <strong>{t('shelf.summary', { rows: rowCount, values: valueCount })}</strong> : t('shelf.dragTip')}
+      </span>
+      <div className="drp-table-shelf-actions">
+        {columns.length > 0 && onClearAll && (
+          <button type="button" className="drp-button-ghost drp-table-shelf-clear" disabled={disabled} onClick={onClearAll}>{t('shelf.clearAll')}</button>
+        )}
+        <button
+          type="button"
+          className="drp-button-ghost drp-table-shelf-toggle"
+          aria-expanded={!isCollapsed}
+          onClick={() => setCollapsed(current => !current)}
+        >
+          {isCollapsed ? t('shelf.expandShelf') : t('shelf.collapseShelf')}
+        </button>
+      </div>
     </div>
-    <div className="drp-table-shelf-zones">
+    {!isCollapsed && <div className="drp-table-shelf-zones">
       {zones.map(zone => {
         const items = columns.filter(column => column.role === zone.role);
+        const expanded = expandedZones[zone.role];
+        const hasOverflow = items.length > MAX_COMPACT_CHIPS;
+        const visibleItems = hasOverflow && !expanded ? items.slice(0, MAX_COMPACT_CHIPS) : items;
+        const hiddenCount = items.length - visibleItems.length;
         const matchingDrag = draggingField?.role === zone.role;
         const zoneActive = overZone === zone.role;
         return <div
           key={zone.role}
-          className={`drp-shelf-zone${matchingDrag ? ' is-candidate' : ''}${zoneActive ? ' is-over' : ''}`}
+          className={`drp-shelf-zone${matchingDrag ? ' is-candidate' : ''}${zoneActive ? ' is-over' : ''}${expanded ? ' is-expanded' : ''}`}
           aria-label={zone.label}
           onDragOver={event => {
             if (!acceptsDrag(event)) return;
@@ -557,12 +580,24 @@ export function TableBuilderShelf({ columns, disabled, onDropField, onMove, onRe
             if (fieldId) onDropField(fieldId);
           }}
         >
-          <span className="drp-shelf-zone-label">{zone.label}</span>
-          <div className="drp-shelf-chips">
-            {items.map((column, position) => <span
+          <div className="drp-shelf-zone-head">
+            <span className="drp-shelf-zone-label">{zone.label} <span className="drp-shelf-zone-count">{items.length}</span></span>
+            {hasOverflow && expanded && (
+              <button
+                type="button"
+                className="drp-shelf-zone-toggle"
+                onClick={() => setExpandedZones(current => ({ ...current, [zone.role]: false }))}
+              >
+                {t('shelf.less')}
+              </button>
+            )}
+          </div>
+          <div className={`drp-shelf-chips${expanded ? ' is-scrollable' : ''}`}>
+            {visibleItems.map((column, position) => <span
               key={column.id}
               className={`drp-shelf-chip drp-shelf-chip-${column.role}${dragColumn === column.id ? ' dragging' : ''}${overChipId === column.id ? ' drop-before' : ''}`}
               draggable={!disabled}
+              title={column.label}
               onDragStart={event => {
                 if (disabled) { event.preventDefault(); return; }
                 setDragColumn(column.id);
@@ -610,11 +645,23 @@ export function TableBuilderShelf({ columns, disabled, onDropField, onMove, onRe
                 onClick={() => onRemove(column)}
               >✕</button>
             </span>)}
-            <span className="drp-shelf-drop-slot" aria-hidden="true">{zone.placeholder}</span>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                className="drp-shelf-more-btn"
+                aria-expanded={false}
+                aria-label={t('shelf.expandAll', { count: items.length })}
+                onClick={() => setExpandedZones(current => ({ ...current, [zone.role]: true }))}
+              >
+                {t('shelf.more', { count: hiddenCount })}
+              </button>
+            )}
+            {items.length === 0 && <span className="drp-shelf-drop-slot" aria-hidden="true">{zone.placeholder}</span>}
+            {items.length > 0 && draggingField && <span className="drp-shelf-drop-slot" aria-hidden="true">{t('shelf.dropMore')}</span>}
           </div>
         </div>;
       })}
-    </div>
+    </div>}
   </div>;
 }
 

@@ -235,7 +235,7 @@ describe('chart model', () => {
 
   it('builds a KPI from the first value and puts the custom color first', () => {
     const model = buildVisualModel({ type: 'kpi', result: { ...result, rows: [{ drp_m_0: 1250.5 }] }, query: { ...base, dimensions: [] } });
-    expect(model).toEqual({ kind: 'kpi', label: 'Revenue', value: '1,250.5', caption: 'For the selected dataset' });
+    expect(model).toEqual({ kind: 'kpi', label: 'Revenue', value: '1,250.5', caption: '' });
     expect(paletteFor({ colorTheme: 'ocean', primaryColor: '#123456' })[0]).toBe('#123456');
   });
 

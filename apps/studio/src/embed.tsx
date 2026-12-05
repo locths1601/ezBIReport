@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EmbeddedReport, LocaleProvider } from '@drp/react-sdk';
 import { embedLocale } from './embed-locale';
+import './fonts.css';
 import '@drp/react-sdk/styles.css';
 import './embed.css';
 

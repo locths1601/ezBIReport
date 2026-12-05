@@ -1166,5 +1166,70 @@ describe('Dashboard visual designer', () => {
 
     await waitFor(() => expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ dimensions: ['region', 'category'] }), expect.any(AbortSignal)));
   });
+
+  it('supports full-screen focus mode and collapsible Data/Properties panels in Report mode', async () => {
+    const client = mockClient();
+    const { container } = render(<ReportStudio client={client} showLibrary={false} />);
+    await screen.findByText('North');
+
+    const fsBtn = screen.getByRole('button', { name: /^. Full screen$/ });
+    expect(fsBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(fsBtn);
+    expect(container.querySelector('.drp-studio-fullscreen')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Exit full screen/ }).getAttribute('aria-pressed')).toBe('true');
+    // Progress stepper hides in full-screen focus mode to give the A4 page full vertical height.
+    expect(screen.queryByRole('navigation', { name: /Report progress/ })).toBeNull();
+
+    // Collapse both sidebars for maximum report table width, then restore them.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide data panel' }));
+    expect(screen.queryByRole('complementary', { name: 'Field Explorer and Toolbox' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide properties panel' }));
+    expect(screen.queryByRole('complementary', { name: 'Property Inspector' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show data panel' }));
+    expect(screen.getByRole('complementary', { name: 'Field Explorer and Toolbox' })).toBeTruthy();
+
+    // Escape exits full-screen focus mode in Report mode as well.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(container.querySelector('.drp-studio-fullscreen')).toBeNull();
+    expect(screen.getByRole('button', { name: /^. Full screen$/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('compacts the table builder shelf with +N overflow and collapsible summary when many fields are selected', async () => {
+    const wideDataset: DatasetDefinition = {
+      schemaVersion: 1, id: 'hr.employees', version: 1, name: 'Employee master', description: 'Employees.', grain: 'One row per employee',
+      fields: ['AsOfDate', 'EmployeeATID', 'EmployeeCode', 'FullName', 'LastMiddleName', 'FirstName'].map(id => ({
+        id, label: id, dataType: 'string' as const, role: 'dimension' as const, allowedAggregations: [], filterable: true, sortable: true,
+      })),
+    };
+    const query = vi.fn().mockImplementation(async (req: QueryRequest) => ({
+      columns: req.dimensions.map(id => ({ id, label: id, dataType: 'string' as const })),
+      rows: [Object.fromEntries(req.dimensions.map(id => [id, 'val']))],
+      hasMore: false,
+    }));
+    const client = mockClient({ listDatasets: vi.fn().mockResolvedValue([wideDataset]), query });
+    render(<ReportStudio client={client} showLibrary={false} startMode="hub" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ New report' }));
+    for (const field of ['AsOfDate', 'EmployeeATID', 'EmployeeCode', 'FullName', 'LastMiddleName', 'FirstName']) {
+      fireEvent.click(await screen.findByRole('button', { name: `${field}, Text` }));
+    }
+
+    const shelf = screen.getByRole('region', { name: 'Table columns builder' });
+    expect(within(shelf).getByText('6 row fields · 0 values')).toBeTruthy();
+    // Default compact shelf shows 4 chips + "+2 more" pill instead of overflowing vertically.
+    const expandBtn = within(shelf).getByRole('button', { name: 'Show all 6 fields' });
+    expect(expandBtn.textContent).toBe('+2 more');
+    expect(within(shelf).queryByRole('button', { name: 'Remove FirstName from table' })).toBeNull();
+
+    // Expanding shows all 6 chips inside the bounded scrollable container.
+    fireEvent.click(expandBtn);
+    expect(within(shelf).getByRole('button', { name: 'Remove FirstName from table' })).toBeTruthy();
+
+    // Collapsing the whole shelf shrinks it to the slim summary bar.
+    const shelfToggle = within(shelf).getAllByRole('button', { name: 'Collapse' })[0]!;
+    fireEvent.click(shelfToggle);
+    expect(within(shelf).queryByLabelText('Row fields')).toBeNull();
+    expect(within(shelf).getByRole('button', { name: 'Expand' })).toBeTruthy();
+  });
 });
 

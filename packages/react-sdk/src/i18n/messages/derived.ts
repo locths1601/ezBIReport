@@ -18,7 +18,6 @@ export const derivedMessages = defineMessages('derived', {
   /** "Revenue by Region". */
   'title.by': '{what} by {by}',
   'title.versus': '{y} vs {x}',
-  'kpi.allData': 'For the selected dataset',
   'kpi.filtered': 'Filtered by {field}: {value}',
   'hint.barDate': 'Dates usually read better as a line chart.',
   'hint.lineCategory': '{field} is not a date. A bar chart compares categories more clearly.',
@@ -36,7 +35,6 @@ export const derivedMessages = defineMessages('derived', {
   'join.more': '{shown} và {count} mục khác',
   'title.by': '{what} theo {by}',
   'title.versus': '{y} so với {x}',
-  'kpi.allData': 'Trên toàn bộ dataset',
   'kpi.filtered': 'Đang lọc theo {field}: {value}',
   'hint.barDate': 'Dữ liệu theo ngày thường dễ đọc hơn ở biểu đồ đường.',
   'hint.lineCategory': '{field} không phải là ngày. Biểu đồ cột so sánh các nhóm rõ hơn.',

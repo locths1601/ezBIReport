@@ -380,7 +380,8 @@ function ResultVisualBody({ result, type, options, query, encoding, view = 'visu
       {/* The card heading already says it; a second copy only adds noise (screen readers read the heading). */}
       {!(title?.trim() && title.trim() === model.label) && <span>{model.label}</span>}
       <strong style={{ color: getPrimaryColor(options, '#182e32') }}>{model.value}</strong>
-      <small>{model.caption}</small>
+      {/* UX-009 U9: the default "whole dataset" caption is noise; only an active filter earns the line. */}
+      {model.caption && <small>{model.caption}</small>}
     </div>;
   }
   return <div ref={hostRef} className="drp-echart-host">

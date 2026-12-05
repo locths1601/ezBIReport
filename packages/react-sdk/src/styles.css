@@ -3517,3 +3517,1088 @@
   background: #fee2e2;
   color: #b42318;
 }
+
+/* ═══ Theme refresh (Impeccable pass, 2026-12-05) ════════════════════════════
+   Modernizes the white-shell system in place, overrides only: semantic color
+   tokens, a cool second neutral for side panels, themed browser surfaces
+   (selection, caret, scrollbars), tabular numerals for data, and the last
+   greenish legacy hexes mapped onto the slate ramp. Identity (teal on white,
+   ADR-020 tokens) is unchanged. */
+.drp, .drp-app {
+  --drp-ink-2: #334155;
+  --drp-panel: #f7f9fc;            /* second neutral: side panels, toolbars */
+  --drp-panel-line: #e8edf4;
+  --drp-success: #067647;
+  --drp-success-soft: #ecfdf5;
+  --drp-success-line: #a7f3d0;
+  --drp-warning: #b54708;
+  --drp-warning-soft: #fffbeb;
+  --drp-warning-line: #fde68a;
+  --drp-info: #175cd3;
+  --drp-info-soft: #eff6ff;
+  --drp-info-line: #bfdbfe;
+  --drp-radius-lg: 12px;
+}
+
+/* Browser surfaces carry the theme too: selection, caret, scrollbars. */
+.drp ::selection, .drp-app ::selection { background: rgba(13, 148, 136, .16); color: inherit; }
+.drp input, .drp textarea, .drp [contenteditable] { caret-color: var(--drp-accent); }
+.drp, .drp-app { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.drp ::-webkit-scrollbar, .drp-app ::-webkit-scrollbar { width: 10px; height: 10px; }
+.drp ::-webkit-scrollbar-track, .drp-app ::-webkit-scrollbar-track { background: transparent; }
+.drp ::-webkit-scrollbar-thumb, .drp-app ::-webkit-scrollbar-thumb {
+  background: #cbd5e1; border: 3px solid transparent; border-radius: 999px; background-clip: padding-box;
+}
+.drp ::-webkit-scrollbar-thumb:hover, .drp-app ::-webkit-scrollbar-thumb:hover { background-color: #94a3b8; background-clip: padding-box; }
+
+/* Numbers line up: every data reading uses tabular figures. */
+.drp .drp-table, .drp .drp-ds-table, .drp .drp-numeric, .drp .drp-kpi strong,
+.drp .drp-bi-kpi-value, .drp .drp-count-pill, .drp .drp-zoom-control { font-variant-numeric: tabular-nums; }
+
+/* Fixed heading scale for product UI (no fluid clamp in an app shell). */
+.drp h1 { font-size: 26px; letter-spacing: -.55px; }
+
+/* One focus recipe everywhere: 2px accent ring, 2px offset. */
+.drp :focus-visible, .drp-app :focus-visible { outline: 2px solid var(--drp-accent); outline-offset: 2px; }
+.drp .drp-input:focus-visible, .drp .drp-ui-select[data-focus-visible] { outline: none; }
+
+/* Inputs: hover, invalid and disabled are distinct states. */
+.drp .drp-input[aria-invalid="true"] { border-color: var(--drp-danger); box-shadow: 0 0 0 3px rgba(217, 45, 32, .12); }
+.drp .drp-input:disabled { background: var(--drp-bg); color: #94a3b8; box-shadow: none; }
+
+/* Buttons: a visible press, and primary reads one step richer. */
+.drp .drp-button:active:not(:disabled) { transform: translateY(0.5px); }
+.drp .drp-button-primary:active:not(:disabled) { background: #0c5d55; }
+
+/* Side panels sit on the cool second neutral, one step off the work surface. */
+.drp .drp-builder-panel, .drp .drp-manager-library, .drp .drp-bi-pane,
+.drp .drp-inspector-section, .drp .drp-settings-details, .drp .drp-settings-summary {
+  background: var(--drp-panel);
+}
+.drp .drp-inspector-section { border-color: var(--drp-panel-line); }
+.drp .drp-canvas-toolbar, .drp .drp-dashboard-toolbar { background: var(--drp-panel); border-bottom-color: var(--drp-panel-line); }
+
+/* Navigation: the active page is a tint plus weight, not a side bar. */
+.drp-app .drp-nav-item.active { box-shadow: none; }
+
+/* Tables: slate header surface, quiet hairlines, slate hover. */
+.drp .drp-table th { background: var(--drp-panel); color: #475569; }
+.drp .drp-table th, .drp .drp-table td { border-bottom-color: #eef2f7; }
+.drp .drp-table tbody tr:hover { background: #f6f9fc; }
+.drp .drp-report-table .drp-summary-row { background: var(--drp-panel); }
+.drp .drp-report-table .drp-summary-row td { border-top-color: var(--drp-line-strong); }
+
+/* Badges: the full semantic set, pill-shaped, hairline-bordered. */
+.drp .drp-badge-danger { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+.drp .drp-badge-info { background: var(--drp-info-soft); border-color: var(--drp-info-line); color: var(--drp-info); }
+
+/* Cards lift on hover; the border answers before the shadow does. */
+.drp .drp-artifact-card { border-radius: var(--drp-radius-lg); transition: border-color .12s, box-shadow .12s, transform .12s; }
+.drp .drp-artifact-card:hover:not(:disabled) { border-color: #99f6e4; box-shadow: var(--drp-shadow-md); transform: translateY(-1px); }
+.drp .drp-file-icon { color: var(--drp-accent); background: var(--drp-accent-soft); border-radius: 9px; }
+@media (prefers-reduced-motion: reduce) {
+  .drp .drp-artifact-card, .drp .drp-artifact-card:hover:not(:disabled) { transition: none; transform: none; }
+  .drp .drp-button:active:not(:disabled) { transform: none; }
+}
+
+/* Legacy greenish neutrals map onto the slate ramp (last hard-coded stragglers). */
+.drp .drp-field-item:hover { background: var(--drp-hover); border-color: var(--drp-line); }
+.drp .drp-field-icon { background: var(--drp-accent-soft); color: #0f766e; }
+.drp .drp-widget-header { background: var(--drp-surface); }
+.drp .drp-widget-badge { background: var(--drp-accent-soft); color: #0f766e; }
+.drp .drp-step { color: var(--drp-accent); background: var(--drp-accent-soft); border-color: #ccfbf1; }
+.drp .drp-settings-pill { color: #0f766e; background: var(--drp-accent-soft); border-color: #ccfbf1; }
+.drp .drp-dataset-meta { background: var(--drp-panel); border-color: var(--drp-panel-line); }
+.drp .drp-empty-illustration { color: var(--drp-accent); border-color: #ccfbf1; background: var(--drp-accent-soft); }
+.drp .drp-empty h3 { color: var(--drp-ink-2); }
+.drp .drp-label, .drp .drp-inline-label, .drp .drp-check-label { color: var(--drp-ink-2); }
+.drp .drp-editor-page { border-radius: 6px; box-shadow: var(--drp-shadow-card); border-color: var(--drp-line); }
+.drp .drp-kpi strong { letter-spacing: -1.2px; }
+
+/* 10. Unified Studio Fullscreen Focus Mode, Collapsible Report Panels & Compact Overflow-Safe Field Shelf */
+.drp.drp-studio-fullscreen {
+  --drp-sticky-top: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--drp-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.drp.drp-studio-fullscreen .drp-studio-pending {
+  margin: 6px 10px;
+  flex-shrink: 0;
+}
+.drp.drp-studio-fullscreen .drp-studio-topbar {
+  position: static;
+  top: 0;
+  margin: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--drp-line);
+  border-radius: 0;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.drp.drp-studio-fullscreen .drp-workspace-3col,
+.drp.drp-studio-fullscreen .drp-bi-editor {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.drp.drp-studio-fullscreen .drp-col-left,
+.drp.drp-studio-fullscreen .drp-col-canvas,
+.drp.drp-studio-fullscreen .drp-col-right {
+  max-height: none;
+  height: 100%;
+  min-height: 0;
+}
+.drp .drp-fullscreen-btn.active {
+  background: #e3f2ed;
+  border-color: var(--drp-teal);
+  color: #0f766e;
+}
+
+/* Collapsible Left & Right Report Panels */
+@media (min-width: 1025px) {
+  .drp .drp-workspace-3col.drp-report-left-collapsed {
+    grid-template-columns: minmax(0, 1fr) 264px;
+  }
+  .drp .drp-workspace-3col.drp-report-right-collapsed {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .drp .drp-workspace-3col.drp-report-left-collapsed.drp-report-right-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 1025px) and (max-width: 1280px) {
+  .drp .drp-workspace-3col.drp-report-left-collapsed {
+    grid-template-columns: minmax(0, 1fr) 244px;
+  }
+  .drp .drp-workspace-3col.drp-report-right-collapsed {
+    grid-template-columns: 218px minmax(0, 1fr);
+  }
+}
+.drp .drp-pane-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 26px;
+  padding: 0 7px;
+  font-size: 11px !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Compact TableBuilderShelf: capped chips (+N more), bounded scroll & collapsible summary bar */
+.drp .drp-table-shelf {
+  padding: 6px 8px;
+  gap: 5px;
+}
+.drp .drp-table-shelf-collapsed {
+  padding: 4px 8px;
+}
+.drp .drp-table-shelf-head {
+  min-height: 20px;
+}
+.drp .drp-table-shelf-tip strong {
+  color: var(--drp-ink);
+  font-weight: 650;
+}
+.drp .drp-table-shelf-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.drp .drp-table-shelf-toggle {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  padding: 2px 6px;
+}
+.drp .drp-table-shelf-toggle:hover {
+  background: #f1f5f9;
+  color: var(--drp-ink);
+}
+.drp .drp-shelf-zone {
+  padding: 5px 8px;
+  min-height: 44px;
+  gap: 4px;
+}
+.drp .drp-shelf-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.drp .drp-shelf-zone-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.drp .drp-shelf-zone-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 700;
+}
+.drp .drp-shelf-zone-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--drp-teal);
+  cursor: pointer;
+}
+.drp .drp-shelf-zone-toggle:hover {
+  text-decoration: underline;
+}
+.drp .drp-shelf-chips {
+  gap: 4px;
+}
+.drp .drp-shelf-chips.is-scrollable {
+  max-height: 104px;
+  overflow-y: auto;
+  padding-right: 2px;
+  align-content: flex-start;
+}
+.drp .drp-shelf-chip {
+  padding: 2px 5px 2px 6px;
+  font-size: 11px;
+  gap: 4px;
+}
+.drp .drp-shelf-chip-text {
+  max-width: 120px;
+}
+.drp .drp-shelf-more-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .12s, background .12s;
+}
+.drp .drp-shelf-more-btn:hover {
+  border-color: var(--drp-teal);
+  background: #f0fdfa;
+}
+
+/* Denser Report Explorer, Columns Inspector & Canvas Chrome to maximize visible A4 table space */
+.drp-studio-report .drp-dataset-meta {
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+}
+.drp-studio-report .drp-dataset-meta p:empty {
+  display: none;
+}
+.drp-studio-report .drp-dataset-meta p,
+.drp-studio-report .drp-dataset-meta small {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drp-studio-report .drp-field-section {
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.drp-studio-report .drp-field-search {
+  margin-bottom: 6px;
+}
+.drp-studio-report .drp-field-tip {
+  font-size: 11px;
+  margin-bottom: 4px !important;
+}
+.drp-studio-report .drp-field-header {
+  margin: 8px 0 4px;
+}
+.drp-studio-report .drp-field-row {
+  padding: 4px 6px;
+  font-size: 12px !important;
+}
+.drp-studio-report .drp-field-row-action {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+.drp-studio-report .drp-column-row {
+  padding: 6px 7px;
+}
+.drp-studio-report .drp-column-name {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+.drp-studio-report .drp-column-name strong {
+  font-size: 12px;
+}
+.drp-studio-report .drp-column-actions .drp-icon-button {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  font-size: 11px !important;
+}
+.drp-studio-report .drp-column-settings {
+  margin-top: 4px;
+  gap: 4px;
+}
+.drp-studio-report .drp-report-canvas {
+  gap: 6px;
+}
+.drp-studio-report .drp-canvas-toolbar-card {
+  padding: 5px 8px;
+  gap: 6px;
+}
+.drp-studio-report .drp-canvas-context {
+  font-size: 11px;
+  gap: 4px 8px;
+}
+.drp-studio-report .drp-page-viewport {
+  padding: 8px;
+}
+
+/* 11. Global Compact Typography (-1px), Tighter Padding & Minimal Sub-Content Pass */
+.drp, .drp-app {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.drp-app {
+  --drp-sticky-top: 40px;
+}
+
+/* Compact shell: slimmer sidebar, 40px topbar & tighter content padding */
+@media (min-width: 761px) {
+  .drp-app .drp-app-sidebar {
+    width: 184px;
+    padding: 8px 8px 8px;
+  }
+  .drp-app .drp-app-body {
+    margin-left: 184px;
+  }
+  .drp-app-collapsed .drp-app-sidebar {
+    width: 50px;
+    padding: 8px 6px 8px;
+  }
+  .drp-app-collapsed .drp-app-body {
+    margin-left: 50px;
+  }
+  .drp-app .drp-brand {
+    font-size: 14px;
+    gap: 7px;
+    padding: 2px 6px 8px;
+  }
+  .drp-app .drp-brand-symbol {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+  }
+  .drp-app .drp-nav-label {
+    font-size: 8.5px;
+    padding: 7px 8px 3px;
+  }
+  .drp-app .drp-nav-item {
+    font-size: 12px;
+    gap: 8px;
+    padding: 5px 8px;
+    margin-bottom: 1px;
+  }
+  .drp-app .drp-sidebar-bottom {
+    padding: 8px 4px 0;
+    font-size: 10px;
+  }
+}
+.drp-app .drp-app-topbar {
+  height: 40px;
+  padding: 0 12px;
+  gap: 8px;
+}
+.drp-app .drp-breadcrumb {
+  font-size: 12px;
+  gap: 6px;
+}
+.drp-app .drp-account {
+  gap: 6px;
+}
+.drp-app .drp-account-name {
+  font-size: 11.5px;
+}
+.drp-app .drp-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 9.5px;
+}
+.drp-app .drp-app-topbar .drp-ui-select,
+.drp-app .drp-app-topbar .drp-button-small,
+.drp-help-button {
+  height: 25px;
+  min-height: 25px;
+  padding: 0 8px;
+  font-size: 11px !important;
+}
+.drp-app .drp-app-content {
+  padding: 8px 12px 14px;
+  min-height: calc(100dvh - 40px);
+}
+.drp-app.drp-app-studio .drp-app-content {
+  padding: 6px 8px 8px;
+}
+
+/* Global -1px type scale & denser controls */
+.drp h1, .drp .drp-section-heading h1 {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.drp h2, .drp .drp-dsm-head-title h2, .drp .drp-manager-form-heading h2 {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+.drp h3, .drp .drp-approve-head-copy h3, .drp .drp-ds-subheading {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.drp .drp-section-heading {
+  margin-bottom: 8px;
+  gap: 8px;
+  min-height: 28px;
+}
+.drp .drp-button {
+  font-size: 11px !important;
+  min-height: 27px;
+  padding: 4px 10px;
+  gap: 5px;
+}
+.drp .drp-button-small {
+  font-size: 10.5px !important;
+  min-height: 25px;
+  padding: 3px 8px;
+}
+.drp .drp-input,
+.drp button.drp-ui-select {
+  font-size: 11.5px !important;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.drp .drp-ui-select-sm,
+.drp .drp-input-compact,
+.drp .drp-dsm-input,
+.drp .drp-dsm .drp-ui-select.drp-dsm-input {
+  font-size: 11px !important;
+  min-height: 25px !important;
+  height: 25px;
+  padding: 2px 7px !important;
+}
+.drp .drp-label {
+  font-size: 10.5px;
+  margin-bottom: 3px;
+}
+.drp .drp-tab {
+  font-size: 11px !important;
+  padding: 5px 7px;
+}
+.drp .drp-ds-detail-head .drp-ds-tabs .drp-tab {
+  font-size: 11.5px !important;
+  padding: 5px 10px;
+}
+.drp .drp-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+.drp .drp-notice {
+  font-size: 11.5px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+.drp .drp-muted {
+  font-size: 11px;
+}
+.drp .drp-empty {
+  min-height: 140px;
+  padding: 16px 12px;
+}
+.drp .drp-empty h3 {
+  font-size: 12.5px;
+  margin-bottom: 4px;
+}
+.drp .drp-empty p {
+  font-size: 11px;
+}
+
+/* Denser tables, toolbars, cards & dialogs across all management screens */
+.drp .drp-ds-toolbar {
+  padding: 6px 10px;
+  gap: 6px;
+}
+.drp .drp-ds-table th {
+  font-size: 9.5px;
+  padding: 5px 10px;
+}
+.drp .drp-ds-table td {
+  font-size: 11.5px;
+  padding: 6px 10px;
+}
+.drp .drp-table {
+  font-size: 11px;
+}
+.drp .drp-table th {
+  font-size: 9.5px;
+  padding: 6px 12px;
+}
+.drp .drp-table td {
+  padding: 6px 12px;
+}
+.drp .drp-ds-detail-head {
+  padding: 8px 12px 0;
+}
+.drp .drp-ds-detail-head .drp-ds-detail-heading {
+  margin-bottom: 6px;
+  gap: 8px;
+}
+.drp .drp-ds-detail-modern > .drp-ds-panel {
+  padding: 10px 12px 12px;
+}
+.drp .drp-objects-toolbar {
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.drp .drp-approve-panel {
+  margin-bottom: 10px;
+}
+.drp .drp-approve-head {
+  padding: 8px 12px;
+  gap: 8px;
+}
+.drp .drp-approve-browse,
+.drp .drp-approve-config {
+  padding: 8px 10px;
+  gap: 6px;
+}
+.drp .drp-approve-browse .drp-source-candidate {
+  padding: 5px 8px;
+}
+.drp .drp-source-candidate-main strong {
+  font-size: 11.5px;
+}
+.drp .drp-source-candidate-main small {
+  font-size: 10px;
+}
+.drp .drp-approve-footer {
+  padding: 7px 12px;
+  gap: 8px;
+}
+.drp .drp-approve-footer .drp-manager-help {
+  font-size: 11px;
+}
+.drp .drp-source-view {
+  padding: 7px 10px;
+}
+.drp .drp-source-view-header {
+  margin-bottom: 4px;
+  gap: 8px;
+}
+.drp .drp-source-view-header strong {
+  font-size: 12px;
+}
+.drp .drp-source-view-title small {
+  font-size: 10px;
+}
+.drp .drp-source-datasets th,
+.drp .drp-source-datasets td {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.drp .drp-dsm-head {
+  padding: 8px 12px 6px;
+}
+.drp .drp-dsm-head .drp-ds-detail-heading {
+  margin-bottom: 6px;
+}
+.drp .drp-dsm-body {
+  padding: 10px 12px;
+}
+.drp .drp-dsm-meta-grid {
+  gap: 6px 10px;
+}
+.drp .drp-dsm-fields th {
+  font-size: 9.5px;
+  padding: 5px 8px;
+}
+.drp .drp-dsm-fields td {
+  font-size: 11.5px;
+  padding: 5px 8px;
+}
+.drp .drp-dsm-actions {
+  margin: 12px -12px -10px;
+  padding: 8px 12px;
+  gap: 6px;
+}
+.drp .drp-dsm-missing {
+  font-size: 11px;
+}
+.drp .drp-manager-library {
+  padding: 8px;
+}
+.drp .drp-manager-form {
+  padding: 10px 12px;
+}
+.drp .drp-manager-form > .drp-manager-actions {
+  margin: auto -12px -10px;
+  padding: 8px 12px;
+}
+.drp .drp-access-table {
+  font-size: 11px;
+}
+.drp .drp-access-table th,
+.drp .drp-access-table td {
+  padding: 5px 7px;
+}
+.drp .drp-dialog {
+  padding: 16px;
+}
+.drp .drp-studio-hub-cards {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.drp .drp-studio-hub-card {
+  padding: 10px 12px;
+  gap: 10px;
+}
+.drp .drp-studio-hub-card-icon {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
+.drp .drp-studio-hub-card-body strong {
+  font-size: 13px;
+}
+.drp .drp-studio-hub-card-body span {
+  font-size: 11px;
+}
+.drp .drp-studio-hub-card-cta {
+  font-size: 11px;
+}
+
+/* Reporting Studio: tighter panels, -1px text & compact 2-col tools grid */
+.drp .drp-studio-topbar {
+  min-height: 36px;
+  padding: 3px 8px;
+  margin-bottom: 5px;
+  gap: 8px;
+}
+.drp .drp-studio-title-block .drp-title-input {
+  font-size: 15px !important;
+}
+.drp .drp-kind-toggle button {
+  font-size: 10.5px;
+  padding: 4px 9px;
+}
+.drp .drp-save-state {
+  font-size: 11px;
+}
+.drp .drp-design-progress {
+  padding: 3px 8px;
+  margin-bottom: 5px;
+  gap: 6px;
+}
+.drp .drp-design-progress li {
+  font-size: 10.5px;
+  padding: 2px 7px 2px 2px;
+  gap: 5px;
+}
+.drp .drp-progress-dot {
+  width: 16px;
+  height: 16px;
+  font-size: 9.5px;
+}
+.drp .drp-progress-hint {
+  font-size: 10.5px;
+}
+@media (min-width: 1281px) {
+  .drp .drp-workspace-3col {
+    grid-template-columns: 222px minmax(0, 1fr) 248px;
+  }
+  .drp .drp-workspace-3col.drp-report-left-collapsed {
+    grid-template-columns: minmax(0, 1fr) 248px;
+  }
+  .drp .drp-workspace-3col.drp-report-right-collapsed {
+    grid-template-columns: 222px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1025px) and (max-width: 1280px) {
+  .drp .drp-workspace-3col {
+    grid-template-columns: 204px minmax(0, 1fr) 232px;
+  }
+  .drp .drp-workspace-3col.drp-report-left-collapsed {
+    grid-template-columns: minmax(0, 1fr) 232px;
+  }
+  .drp .drp-workspace-3col.drp-report-right-collapsed {
+    grid-template-columns: 204px minmax(0, 1fr);
+  }
+}
+.drp .drp-col-left,
+.drp .drp-col-right,
+.drp .drp-studio-report .drp-col-right {
+  padding: 8px;
+  max-height: calc(100vh - 134px);
+}
+.drp .drp-col-canvas {
+  padding: 6px 8px 10px;
+  max-height: calc(100vh - 134px);
+}
+.drp .drp-panel-label {
+  margin-bottom: 6px;
+  gap: 6px;
+}
+.drp .drp-panel-label h2 {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.drp .drp-panel-section {
+  margin-bottom: 8px;
+}
+.drp .drp-toolbox-section {
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.drp .drp-field-header {
+  margin: 6px 0 3px;
+}
+.drp .drp-field-header span {
+  font-size: 9.5px;
+}
+.drp .drp-field-rows {
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.drp-studio-report .drp-field-row {
+  padding: 3px 5px;
+  gap: 5px;
+  font-size: 11px !important;
+}
+.drp .drp-type-chip {
+  font-size: 9.5px;
+  padding: 1px 4px;
+}
+.drp-studio-report .drp-field-row-action {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+.drp .drp-report-tools {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.drp .drp-report-tool {
+  padding: 5px 6px;
+  gap: 6px;
+  align-items: center;
+}
+.drp .drp-report-tool-icon {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+.drp .drp-report-tool-text strong {
+  font-size: 11px;
+  line-height: 1.2;
+}
+.drp .drp-report-tool-text small {
+  font-size: 9.5px;
+  line-height: 1.2;
+}
+.drp .drp-canvas-toolbar-card {
+  padding: 4px 7px;
+  gap: 5px;
+}
+.drp .drp-canvas-context {
+  font-size: 10.5px;
+  gap: 4px 7px;
+}
+.drp .drp-preview-status {
+  font-size: 10.5px;
+  padding: 2px 8px;
+}
+.drp .drp-segmented-compact button {
+  padding: 3px 7px;
+  font-size: 10.5px !important;
+}
+.drp .drp-zoom-control {
+  font-size: 10.5px;
+}
+.drp .drp-pane-toggle-btn {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 10.5px !important;
+}
+.drp .drp-paper-title {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.drp .drp-band-input,
+.drp .drp-page-number {
+  font-size: 11px !important;
+}
+.drp .drp-table-shelf {
+  padding: 5px 7px;
+  gap: 4px;
+}
+.drp .drp-table-shelf-tip,
+.drp .drp-table-shelf-toggle,
+.drp .drp-table-shelf-clear {
+  font-size: 10.5px;
+}
+.drp .drp-shelf-zone {
+  padding: 4px 7px;
+  min-height: 38px;
+}
+.drp .drp-shelf-zone-label {
+  font-size: 9.5px;
+}
+.drp .drp-shelf-chip {
+  font-size: 10.5px;
+  padding: 1.5px 5px;
+}
+.drp .drp-shelf-more-btn {
+  font-size: 10px;
+  padding: 1.5px 6px;
+}
+.drp .drp-tablist {
+  margin-bottom: 8px;
+}
+.drp .drp-column-section {
+  margin-bottom: 8px;
+}
+.drp .drp-column-section-title {
+  font-size: 10px;
+  margin-bottom: 4px;
+}
+.drp .drp-column-list {
+  gap: 4px;
+}
+.drp-studio-report .drp-column-row {
+  padding: 5px 6px;
+}
+.drp-studio-report .drp-column-name strong {
+  font-size: 11px;
+}
+.drp .drp-mini-field {
+  font-size: 10px;
+}
+.drp .drp-settings-group {
+  padding: 7px 8px;
+}
+.drp .drp-settings-group legend {
+  font-size: 9.5px;
+}
+.drp .drp-inline-label,
+.drp .drp-check-label {
+  font-size: 10.5px;
+}
+.drp .drp-bi-ribbon {
+  padding: 5px 8px;
+  gap: 6px;
+}
+.drp .drp-bi-count {
+  font-size: 11px;
+}
+.drp .drp-bi-canvas-area {
+  padding: 8px;
+  gap: 6px;
+}
+.drp .drp-bi-page {
+  padding: 8px;
+}
+.drp .drp-bi-pane-head {
+  padding: 6px 8px;
+}
+.drp .drp-bi-pane-head h2 {
+  font-size: 12px;
+}
+.drp .drp-bi-pane-body {
+  padding: 8px;
+}
+.drp .drp-widget-header {
+  padding: 6px 10px;
+  font-size: 10.5px;
+}
+
+/* Reduce verbose sub-content & helper labels (keep errors, status hints & hover titles) */
+.drp .drp-section-heading p,
+.drp .drp-panel-label .drp-step,
+.drp .drp-field-tip,
+.drp .drp-field-label[for="drp-dataset-select"],
+.drp-studio-report .drp-dataset-meta p,
+.drp-studio-report .drp-dataset-meta small,
+.drp .drp-report-tool:not(:disabled) .drp-report-tool-text small,
+.drp .drp-columns-panel > .drp-settings-help,
+.drp .drp-filters-panel .drp-settings-help,
+.drp .drp-page-panel .drp-settings-help,
+.drp .drp-approve-head-copy p,
+.drp .drp-approve-browse .drp-source-type-hint,
+.drp .drp-dsm-head-title p,
+.drp .drp-dsm-fields-heading p,
+.drp .drp-dsm-section .drp-manager-help {
+  display: none;
+}
+.drp-studio-report .drp-dataset-meta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  margin: 4px 0 6px;
+  background: transparent;
+  border: 0;
+}
+
+/* 12. Always-visible bottom horizontal scrollbar & sticky column headers on wide report tables */
+@media (min-width: 1025px) {
+  .drp-studio-report .drp-col-canvas {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .drp-studio-report .drp-page-viewport {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+.drp-studio-report .drp-paper {
+  min-width: 0;
+}
+.drp-studio-report .drp-paper-body,
+.drp-studio-report .drp-preview-content {
+  min-width: 0;
+}
+.drp-studio-report .drp-paper-body .drp-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  max-height: clamp(220px, calc(100dvh - 340px), 680px);
+  overflow-x: auto;
+  overflow-y: auto;
+  border: 1px solid var(--drp-line);
+  border-radius: 6px;
+  scrollbar-gutter: stable;
+}
+.drp-studio-fullscreen.drp-studio-report .drp-paper-body .drp-table-wrap {
+  max-height: clamp(260px, calc(100dvh - 280px), 840px);
+}
+.drp-report-page .drp-table-wrap {
+  max-height: clamp(280px, calc(100dvh - 240px), 780px);
+  overflow-x: auto;
+  overflow-y: auto;
+  border: 1px solid var(--drp-line);
+  border-radius: 6px;
+  scrollbar-gutter: stable;
+}
+.drp .drp-report-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--drp-line-strong);
+}
+.drp .drp-report-table th,
+.drp .drp-report-table td {
+  min-width: 92px;
+}
+.drp .drp-table-wrap::-webkit-scrollbar,
+.drp .drp-page-viewport::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+.drp .drp-table-wrap::-webkit-scrollbar-track,
+.drp .drp-page-viewport::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+.drp .drp-table-wrap::-webkit-scrollbar-thumb,
+.drp .drp-page-viewport::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid #f1f5f9;
+}
+.drp .drp-table-wrap::-webkit-scrollbar-thumb:hover,
+.drp .drp-page-viewport::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+@media print {
+  .drp .drp-table-wrap,
+  .drp-studio-report .drp-paper-body .drp-table-wrap,
+  .drp-report-page .drp-table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+  }
+}
+
+/* ═══ Containment fixes (Impeccable pass, 2026-12-05) ═══════════════════════
+   1. Scroll panes are the containing block for their visually hidden helpers
+      (.drp-sr-only labels, React Aria HiddenSelect). Without it those
+      absolute elements escape the pane's clip and stretch the document
+      (Studio measured 3,879px tall in an 800px window). */
+.drp .drp-builder-panel, .drp .drp-bi-pane, .drp .drp-manager-library,
+.drp .drp-inspector-content, .drp .drp-field-section, .drp-ui-popup,
+.drp .drp-bi-canvas-area, .drp .drp-bi-grid-wrap, .drp .drp-col-canvas, .drp .drp-page-viewport { position: relative; }
+.drp .drp-type-chip { position: relative; }
+/* The Studio's pane heights are sums of fixed rows (topbar 40 + steps 28 + gaps);
+   a text-sized segmented control grew the topbar by 0.84px with Inter metrics and
+   made the whole window scroll. Fixed control height keeps the sum exact. */
+.drp .drp-studio-topbar .drp-kind-toggle button { height: 26px; line-height: 1; display: inline-flex; align-items: center; gap: 6px; }
+
+/* 2. Collapsed rail: group labels become a hairline divider again. The compact
+      shell pass sets a font size on every nav label at the same specificity,
+      which brought the text back over the icons. */
+@media (min-width: 761px) {
+  .drp-app.drp-app-collapsed .drp-nav-label {
+    height: 1px; padding: 0; margin: 8px 8px; overflow: hidden;
+    font-size: 0; line-height: 0; color: transparent; background: var(--drp-line);
+  }
+}
+
+/* 3. Fixed Studio shell on laptop screens (UX-009 U6). The designer fills the
+      window below the app topbar and only its panes scroll, in both Report and
+      Dashboard modes, whatever extra rows (steps, quick-start banner, pending
+      notice) sit above it. Mirrors the full-screen focus mode's flex layout;
+      the hub (no editor) keeps flowing normally. */
+@media (min-width: 1025px) {
+  .drp-app.drp-app-studio .drp-app-content { --drp-studio-pad-y: 14px; padding-top: 6px; padding-bottom: 8px; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen):has(> .drp-bi-editor, > .drp-workspace-3col) {
+    display: flex; flex-direction: column;
+    height: calc(100dvh - var(--drp-sticky-top, 40px) - var(--drp-studio-pad-y));
+    min-height: 520px;
+  }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) > * { flex-shrink: 0; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) > .drp-bi-editor,
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) > .drp-workspace-3col { flex: 1 1 0; min-height: 0; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-bi-body { min-height: 0; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-bi-pane-body { max-height: none; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-col-left,
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-col-canvas,
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-col-right { max-height: none; height: 100%; min-height: 0; }
+  .drp-app.drp-app-studio .drp-studio:not(.drp-studio-fullscreen) .drp-studio-topbar { position: static; }
+}
